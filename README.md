@@ -16,7 +16,7 @@ cd Software/LightWeightApp
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-The APK is written to `Software/LightWeightApp/app/build/outputs/apk/debug/app-debug.apk`. Camera compatibility still needs to be verified on a physical WF150.
+The APK is written to `Software/LightWeightApp/app/build/outputs/apk/debug/app-debug.apk`. The project owner confirmed that the debug build works on their WF150.
 
 ## Project layout
 
