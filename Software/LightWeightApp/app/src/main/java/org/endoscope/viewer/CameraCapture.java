@@ -79,8 +79,8 @@ final class CameraCapture {
         stateChanged.run();
         WORKER.execute(() -> {
             SavedCapture saved = savePhoto(frame, options);
-            int message = resultMessage(saved, options.geotag(), options.location(),
-                    R.string.photo_failed, R.string.photo_saved, R.string.photo_saved_with_location,
+            int message = resultMessage(saved, options.geotag() && options.location() == null,
+                    R.string.photo_failed, R.string.photo_saved,
                     R.string.photo_saved_without_location);
             main.post(() -> {
                 savingPhoto = false;
@@ -243,8 +243,8 @@ final class CameraCapture {
             }
         }
         SavedCapture published = saved;
-        int message = resultMessage(published, session.options.geotag(), session.options.location(),
-                R.string.video_failed, R.string.video_saved, R.string.video_saved_with_location,
+        int message = resultMessage(published, session.options.geotag() && session.options.location() == null,
+                R.string.video_failed, R.string.video_saved,
                 R.string.video_saved_without_location);
         main.post(() -> {
             if (video == session) {
@@ -256,15 +256,12 @@ final class CameraCapture {
         });
     }
 
-    private static int resultMessage(SavedCapture saved, boolean geotag, Location location,
-                                     int failed, int plain, int withLocation, int withoutLocation) {
+    private static int resultMessage(SavedCapture saved, boolean locationMissing,
+                                     int failed, int plain, int withoutLocation) {
         if (saved == null) {
             return failed;
         }
-        if (!geotag) {
-            return plain;
-        }
-        return location != null ? withLocation : withoutLocation;
+        return locationMissing ? withoutLocation : plain;
     }
 
     private static void discard(CaptureFile file) {
