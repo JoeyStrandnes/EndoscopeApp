@@ -7,4 +7,18 @@
     <string name="retrying">Camera stream unavailable. Retrying…</string>
     <string name="wifi_settings">Wi-Fi settings</string>
     <string name="reconnect">Reconnect</string>
+    <string name="add_device">Add device</string>
+    <string name="edit_device">Saved device</string>
+    <string name="camera_ssid">Exact Wi-Fi network name</string>
+    <string name="camera_password">WPA2 password (if required)</string>
+    <string name="save_device">Save</string>
+    <string name="forget_device">Forget</string>
+    <string name="invalid_ssid">Enter the camera’s Wi-Fi network name (up to 32 bytes).</string>
+    <string name="invalid_password">Use 8–63 ASCII characters or leave blank for open Wi-Fi.</string>
+    <string name="profile_save_failed">Couldn’t save the device on this phone.</string>
+    <string name="profile_read_failed">Couldn’t read the saved device. Edit it to reconnect.</string>
+    <string name="finding_device">Looking for %1$s…</string>
+    <string name="device_unavailable">Couldn’t join %1$s. Turn on the camera and tap Reconnect, or use Wi-Fi settings.</string>
+    <string name="wifi_permission_required">Wi-Fi permission is needed for startup connection. Tap Reconnect or use Wi-Fi settings.</string>
+    <string name="device_missing_route">%1$s joined, but it has no route to the WF150 stream.</string>
 </resources>

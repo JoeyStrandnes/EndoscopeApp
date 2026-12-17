@@ -35,6 +35,15 @@
         android:paddingBottom="8dp">
 
         <Button
+            android:id="@+id/saved_device"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/add_device"
+            android:textAllCaps="false" />
+
+        <Button
             android:id="@+id/wifi_settings"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="0dp"
