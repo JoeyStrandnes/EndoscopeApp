@@ -7,7 +7,7 @@ A lightweight Android viewer for the WF150 Wi-Fi endoscope. It provides live pre
 1. Open [Software/LightWeightApp](Software/LightWeightApp) in Android Studio. Use JDK 17 and install Android SDK Platform 35 if prompted.
 2. Select your Android phone (Android 8.0 or later) and run the `app` configuration.
 3. Power on the camera and open **WF150 Endoscope**. On Android 10 or later, tap the circular **+**, allow Android’s precise location permission for the Wi-Fi scan, and select your sensor’s network (for example, `Wifi Cam_733d5c`). For a WPA2-protected camera, enter its Wi-Fi password. Approve the connection prompt if Android shows one.
-4. On subsequent launches the app looks for the saved network. Open **⋮** for **Vertical mirroring**, **Reconnect**, **Wi-Fi settings**, and **Forget sensor**. Vertical mirroring flips the live image top to bottom and is remembered across launches.
+4. On subsequent launches the app looks for the saved network. Rotate the phone to resize the live preview while keeping the camera connection. Open **⋮** for **Vertical mirroring**, **Reconnect**, **Wi-Fi settings**, and **Forget sensor**. Vertical mirroring flips the live image top to bottom and is remembered across launches.
 
 On Android 8 and 9, or to connect manually on a newer phone, choose **⋮ → Wi-Fi settings** and join the camera network there. If Android asks whether to stay connected without internet, choose to stay connected. Return to the app for live preview.
 
