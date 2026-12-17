@@ -41,18 +41,11 @@
             android:text="@string/photo_timestamp" />
 
         <Switch
-            android:id="@+id/photo_geotag"
+            android:id="@+id/capture_geotag"
             style="@style/PopupSwitch"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/photo_geotag" />
-
-        <Switch
-            android:id="@+id/video_geotag"
-            style="@style/PopupSwitch"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/video_geotag" />
+            android:text="@string/capture_geotag" />
 
         <TextView
             android:id="@+id/capture_location_summary"

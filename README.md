@@ -24,11 +24,12 @@ Open **⋮ → Capture settings** to configure both in-app and physical-button c
 | Save folder | Choose a writable folder in Android’s folder picker for both photos and videos. **Use default folder** restores **DCIM/WF150**. |
 | Project overlay | Enter a project name or other text to print on photos and videos. Clear it to remove the overlay. |
 | Photo timestamp | Print the local capture time on photos. Off by default. |
-| Photo location | Save a recent phone location in JPEG EXIF metadata. Off by default. |
-| Video location | Save the phone location at the start of recording in the MP4 metadata. Off by default. |
+| Capture location | One opt-in adds phone location to JPEG photos and MP4 videos. Off by default. |
 | Video microphone | Record mono AAC audio from the phone’s microphone alongside the video. Off by default. |
 
-When either location option is enabled, **Capture settings** shows whether a recent fix is ready. Allow precise location and turn on Android Location. The app checks available phone location providers while open and reports when it saves a capture without a recent fix.
+Enable **Tag photos and videos with phone location** in **Capture settings**. The app uses a recent location fix at photo capture or when recording starts. The settings show when a fix is ready. Version 0.6.2 keeps location tagging enabled on upgrade if both older switches were on. Otherwise, enable the new switch to opt in to tagging both.
+
+Open **⋮ → Last capture** to check the location embedded in the saved file. **Save original copy** copies the file and its metadata to a location you choose. Android’s Photo Picker can hide location metadata when it hands a file to another app. [Android Photo Picker location access](https://developer.android.com/training/data-storage/shared/photo-picker/standard).
 
 The battery icon appears next to **WF150** during live preview. **⋮ → Camera information** shows the incoming frame dimensions, the resolution modes the camera reports, and battery voltage or charging status when available. Photos keep the incoming frame dimensions.
 
@@ -74,7 +75,7 @@ The [Publish Android release workflow](.github/workflows/android-release.yml) bu
    | `ANDROID_RELEASE_KEY_ALIAS` | Signing key alias |
    | `ANDROID_RELEASE_KEY_PASSWORD` | Signing key password |
 
-2. Push the workflow to the default branch. Create and push a tag matching the app's `versionName`, for example `v0.6.1`, on the commit to release.
+2. Push the workflow to the default branch. Create and push a tag matching the app's `versionName`, for example `v0.6.2`, on the commit to release.
 3. Go to **Actions → Publish Android release → Run workflow**, enter the tag, and leave **Publish** cleared to review the draft in Releases. Enable it to publish as soon as the workflow uploads both assets.
 
 Android requires the same signing certificate for in-place updates. A release signed with the release key cannot upgrade a differently signed debug APK.

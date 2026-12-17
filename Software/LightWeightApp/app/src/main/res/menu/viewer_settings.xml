@@ -2,6 +2,7 @@
     <group android:id="@+id/settings_pages">
         <item android:id="@+id/capture_settings" android:title="@string/capture_settings" />
         <item android:id="@+id/camera_info" android:title="@string/camera_info" />
+        <item android:id="@+id/last_capture" android:title="@string/last_capture" />
     </group>
     <group android:id="@+id/viewer_options">
         <item

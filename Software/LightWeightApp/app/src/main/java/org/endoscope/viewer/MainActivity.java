@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -29,6 +30,7 @@ import android.provider.Settings;
 import android.provider.DocumentsContract;
 import android.text.TextUtils;
 import android.util.Size;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -48,6 +50,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private static final long MAX_RETRY_MS = 8_000;
@@ -58,14 +62,21 @@ public final class MainActivity extends Activity {
     private static final int AUDIO_PERMISSION_REQUEST = 5;
     private static final int CHOOSE_FOLDER_REQUEST = 6;
     private static final int GEOTAG_AND_AUDIO_PERMISSION_REQUEST = 7;
+    private static final int COPY_ORIGINAL_REQUEST = 8;
+    private static final Executor MEDIA_FILES = Executors.newSingleThreadExecutor(
+            task -> new Thread(task, "WF150 saved media"));
     private static final int WIFI_REQUEST_TIMEOUT_MS = 30_000;
     private static final long INITIAL_WIFI_RETRY_MS = 3_000;
     private static final long MAX_WIFI_RETRY_MS = 15_000;
     private static final String VERTICAL_MIRROR = "vertical_mirror";
     private static final String UPSCALE_PREVIEW = "upscale_preview";
     private static final String DOUBLE_PRESS_RECORDS = "double_press_records";
-    private static final String PHOTO_GEOTAG = "photo_geotag";
-    private static final String VIDEO_GEOTAG = "video_geotag";
+    private static final String CAPTURE_GEOTAG = "capture_geotag";
+    private static final String OLD_PHOTO_GEOTAG = "photo_geotag";
+    private static final String OLD_VIDEO_GEOTAG = "video_geotag";
+    private static final String LAST_CAPTURE_URI = "last_capture_uri";
+    private static final String LAST_CAPTURE_NAME = "last_capture_name";
+    private static final String LAST_CAPTURE_MIME = "last_capture_mime";
     private static final String PHOTO_TIMESTAMP = "photo_timestamp";
     private static final String PROJECT_OVERLAY = "project_overlay";
     private static final String CAPTURE_FOLDER = "capture_folder";
@@ -101,6 +112,8 @@ public final class MainActivity extends Activity {
     private Size streamSize;
     private CameraCapture capture;
     private CaptureLocation captureLocation;
+    private SavedCapture lastCapture;
+    private Uri originalCopySource;
     private AlertDialog captureSettings;
     private AlertDialog cameraInfoDialog;
     private Bitmap latestFrame;
@@ -135,6 +148,8 @@ public final class MainActivity extends Activity {
         if (state != null) {
             manualWifi = state.getBoolean("manual_wifi");
             wifiPermissionPending = state.getBoolean("wifi_permission_pending");
+            String pendingCopy = state.getString("original_copy_source");
+            originalCopySource = pendingCopy == null ? null : Uri.parse(pendingCopy);
         }
         preview = findViewById(R.id.preview);
         findViewById(R.id.preview_panel).setClipToOutline(true);
@@ -144,7 +159,15 @@ public final class MainActivity extends Activity {
         photoButton = findViewById(R.id.take_photo);
         videoButton = findViewById(R.id.record_video);
         captureLocation = new CaptureLocation(this, this::updateLocationSummary);
-        capture = new CameraCapture(this, this::updateCaptureButtons, message -> {
+        capture = new CameraCapture(this, this::updateCaptureButtons, (message, saved) -> {
+            if (saved != null) {
+                lastCapture = saved;
+                viewerSettings.edit()
+                        .putString(LAST_CAPTURE_URI, saved.uri().toString())
+                        .putString(LAST_CAPTURE_NAME, saved.name())
+                        .putString(LAST_CAPTURE_MIME, saved.mime())
+                        .apply();
+            }
             releaseUnusedFolderGrants();
             if (started && !isDestroyed()) {
                 Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
@@ -153,6 +176,19 @@ public final class MainActivity extends Activity {
         photoButton.setOnClickListener(view -> takePhoto());
         videoButton.setOnClickListener(view -> toggleVideo());
         viewerSettings = getPreferences(MODE_PRIVATE);
+        if (!viewerSettings.contains(CAPTURE_GEOTAG)) {
+            // A single old opt-in must not add location to the other type without consent.
+            boolean optedIntoBoth = viewerSettings.getBoolean(OLD_PHOTO_GEOTAG, false)
+                    && viewerSettings.getBoolean(OLD_VIDEO_GEOTAG, false);
+            viewerSettings.edit().putBoolean(CAPTURE_GEOTAG, optedIntoBoth)
+                    .remove(OLD_PHOTO_GEOTAG).remove(OLD_VIDEO_GEOTAG).apply();
+        }
+        String lastUri = viewerSettings.getString(LAST_CAPTURE_URI, null);
+        if (lastUri != null) {
+            lastCapture = new SavedCapture(Uri.parse(lastUri),
+                    viewerSettings.getString(LAST_CAPTURE_NAME, ""),
+                    viewerSettings.getString(LAST_CAPTURE_MIME, ""));
+        }
         mirrorVertical = viewerSettings.getBoolean(VERTICAL_MIRROR, false);
         upscalePreview = viewerSettings.getBoolean(UPSCALE_PREVIEW, false);
         doublePressRecords = viewerSettings.getBoolean(DOUBLE_PRESS_RECORDS, true);
@@ -172,6 +208,9 @@ public final class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle state) {
         state.putBoolean("manual_wifi", manualWifi);
         state.putBoolean("wifi_permission_pending", wifiPermissionPending);
+        if (originalCopySource != null) {
+            state.putString("original_copy_source", originalCopySource.toString());
+        }
         super.onSaveInstanceState(state);
     }
 
@@ -262,7 +301,7 @@ public final class MainActivity extends Activity {
         }
         if (requestCode == GEOTAG_PERMISSION_REQUEST || requestCode == GEOTAG_AND_AUDIO_PERMISSION_REQUEST) {
             if (!preciseLocationAllowed()) {
-                viewerSettings.edit().putBoolean(PHOTO_GEOTAG, false).putBoolean(VIDEO_GEOTAG, false).apply();
+                viewerSettings.edit().putBoolean(CAPTURE_GEOTAG, false).apply();
                 showMessage(R.string.geotag_permission_required);
             }
             updateCaptureLocation();
@@ -471,12 +510,15 @@ public final class MainActivity extends Activity {
         menu.getMenu().findItem(R.id.upscale_preview).setChecked(upscalePreview);
         menu.getMenu().findItem(R.id.double_press_records).setChecked(doublePressRecords);
         menu.getMenu().findItem(R.id.forget_device).setVisible(!savedCamera.ssid().isEmpty());
+        menu.getMenu().findItem(R.id.last_capture).setVisible(lastCapture != null);
         menu.setOnMenuItemClickListener(item -> {
             int action = item.getItemId();
             if (action == R.id.capture_settings) {
                 showCaptureSettings();
             } else if (action == R.id.camera_info) {
                 showCameraInfo();
+            } else if (action == R.id.last_capture) {
+                showLastCapture();
             } else if (action == R.id.mirror_vertical) {
                 mirrorVertical = !mirrorVertical;
                 viewerSettings.edit().putBoolean(VERTICAL_MIRROR, mirrorVertical).apply();
@@ -518,12 +560,9 @@ public final class MainActivity extends Activity {
         project.setText(viewerSettings.getString(PROJECT_OVERLAY, ""));
         CompoundButton timestamp = settings.findViewById(R.id.photo_timestamp);
         timestamp.setChecked(viewerSettings.getBoolean(PHOTO_TIMESTAMP, false));
-        CompoundButton photoGeotag = settings.findViewById(R.id.photo_geotag);
-        photoGeotag.setChecked(viewerSettings.getBoolean(PHOTO_GEOTAG, false));
-        CompoundButton videoGeotag = settings.findViewById(R.id.video_geotag);
-        videoGeotag.setChecked(viewerSettings.getBoolean(VIDEO_GEOTAG, false));
-        photoGeotag.setOnCheckedChangeListener((button, checked) -> updateLocationSummary());
-        videoGeotag.setOnCheckedChangeListener((button, checked) -> updateLocationSummary());
+        CompoundButton geotag = settings.findViewById(R.id.capture_geotag);
+        geotag.setChecked(geotaggingEnabled());
+        geotag.setOnCheckedChangeListener((button, checked) -> updateLocationSummary());
         CompoundButton audio = settings.findViewById(R.id.microphone_audio);
         audio.setChecked(viewerSettings.getBoolean(MICROPHONE_AUDIO, false));
         settings.findViewById(R.id.choose_folder).setOnClickListener(view -> chooseFolder());
@@ -538,14 +577,12 @@ public final class MainActivity extends Activity {
                 .setTitle(R.string.capture_settings)
                 .setView(settings)
                 .setPositiveButton(R.string.save, (dialog, which) -> {
-                    boolean requestLocation = (photoGeotag.isChecked() || videoGeotag.isChecked())
-                            && !preciseLocationAllowed();
+                    boolean requestLocation = geotag.isChecked() && !preciseLocationAllowed();
                     boolean requestAudio = audio.isChecked() && !microphoneAllowed();
                     viewerSettings.edit()
                             .putString(PROJECT_OVERLAY, project.getText().toString().trim())
                             .putBoolean(PHOTO_TIMESTAMP, timestamp.isChecked())
-                            .putBoolean(PHOTO_GEOTAG, photoGeotag.isChecked())
-                            .putBoolean(VIDEO_GEOTAG, videoGeotag.isChecked())
+                            .putBoolean(CAPTURE_GEOTAG, geotag.isChecked())
                             .putBoolean(MICROPHONE_AUDIO, audio.isChecked() && !requestAudio)
                             .apply();
                     updateCaptureLocation();
@@ -590,6 +627,14 @@ public final class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == COPY_ORIGINAL_REQUEST) {
+            Uri source = originalCopySource;
+            originalCopySource = null;
+            if (source != null && resultCode == RESULT_OK && data != null && data.getData() != null) {
+                copyOriginal(source, data.getData());
+            }
+            return;
+        }
         if (requestCode != CHOOSE_FOLDER_REQUEST || resultCode != RESULT_OK || data == null) {
             return;
         }
@@ -598,8 +643,16 @@ public final class MainActivity extends Activity {
             showMessage(R.string.folder_unavailable);
             return;
         }
+        int granted = data.getFlags();
+        if ((granted & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == 0) {
+            showMessage(R.string.folder_unavailable);
+            return;
+        }
+        int flags = (granted & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
+                ? Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                : Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
         try {
-            getContentResolver().takePersistableUriPermission(chosen, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            getContentResolver().takePersistableUriPermission(chosen, flags);
             changeFolder(chosen);
         } catch (SecurityException | IllegalArgumentException error) {
             showMessage(R.string.folder_unavailable);
@@ -627,10 +680,11 @@ public final class MainActivity extends Activity {
         }
         Uri selected = captureFolder();
         for (android.content.UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
-            if (permission.isWritePermission() && !permission.getUri().equals(selected)) {
+            if (DocumentsContract.isTreeUri(permission.getUri()) && !permission.getUri().equals(selected)) {
+                int flags = (permission.isReadPermission() ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0)
+                        | (permission.isWritePermission() ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0);
                 try {
-                    getContentResolver().releasePersistableUriPermission(permission.getUri(),
-                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    getContentResolver().releasePersistableUriPermission(permission.getUri(), flags);
                 } catch (SecurityException ignored) {
                     // The provider may have already revoked this grant.
                 }
@@ -662,7 +716,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean geotaggingEnabled() {
-        return viewerSettings.getBoolean(PHOTO_GEOTAG, false) || viewerSettings.getBoolean(VIDEO_GEOTAG, false);
+        return viewerSettings.getBoolean(CAPTURE_GEOTAG, false);
     }
 
     private void updateCaptureLocation() {
@@ -679,9 +733,8 @@ public final class MainActivity extends Activity {
             return;
         }
         TextView summary = captureSettings.findViewById(R.id.capture_location_summary);
-        CompoundButton photo = captureSettings.findViewById(R.id.photo_geotag);
-        CompoundButton video = captureSettings.findViewById(R.id.video_geotag);
-        boolean selected = photo.isChecked() || video.isChecked();
+        CompoundButton geotag = captureSettings.findViewById(R.id.capture_geotag);
+        boolean selected = geotag.isChecked();
         summary.setVisibility(selected ? View.VISIBLE : View.GONE);
         if (!selected) {
             return;
@@ -708,6 +761,73 @@ public final class MainActivity extends Activity {
 
     private void showMessage(int message) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
+    private void showLastCapture() {
+        SavedCapture saved = lastCapture;
+        if (saved == null) {
+            return;
+        }
+        AlertDialog details = new AlertDialog.Builder(this)
+                .setTitle(R.string.last_capture)
+                .setMessage(getString(R.string.saved_capture_details, saved.name(),
+                        getString(R.string.saved_location_checking)))
+                .setPositiveButton(R.string.save_original_copy, (dialog, button) -> chooseOriginalCopy(saved))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+        Context context = getApplicationContext();
+        MEDIA_FILES.execute(() -> {
+            String locationDetails;
+            try {
+                String coordinates = saved.readLocation(context);
+                locationDetails = coordinates == null ? getString(R.string.saved_location_absent)
+                        : getString(R.string.saved_location_coordinates, coordinates);
+            } catch (IOException | RuntimeException error) {
+                Log.w("WF150", "Could not read the saved capture location", error);
+                locationDetails = getString(R.string.saved_location_unavailable);
+            }
+            String message = getString(R.string.saved_capture_details, saved.name(), locationDetails);
+            main.post(() -> {
+                if (!isDestroyed() && details.isShowing()) {
+                    details.setMessage(message);
+                }
+            });
+        });
+    }
+
+    @SuppressWarnings("deprecation") // Activity provides the system document-picker callback.
+    private void chooseOriginalCopy(SavedCapture saved) {
+        Intent pick = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(saved.mime())
+                .putExtra(Intent.EXTRA_TITLE, saved.name());
+        originalCopySource = saved.uri();
+        try {
+            startActivityForResult(pick, COPY_ORIGINAL_REQUEST);
+        } catch (android.content.ActivityNotFoundException error) {
+            originalCopySource = null;
+            showMessage(R.string.original_copy_failed);
+        }
+    }
+
+    private void copyOriginal(Uri source, Uri destination) {
+        Context context = getApplicationContext();
+        MEDIA_FILES.execute(() -> {
+            int message;
+            try {
+                SavedCapture.exportOriginal(context, source, destination);
+                message = R.string.original_copy_saved;
+            } catch (IOException | RuntimeException error) {
+                Log.w("WF150", "Could not save an original copy", error);
+                message = R.string.original_copy_failed;
+            }
+            int result = message;
+            main.post(() -> {
+                if (started && !isDestroyed()) {
+                    showMessage(result);
+                }
+            });
+        });
     }
 
     private void showConnection(int message, boolean loading, Object... args) {
@@ -786,7 +906,7 @@ public final class MainActivity extends Activity {
     }
 
     private CameraCapture.PhotoOptions photoOptions() {
-        boolean geotag = viewerSettings.getBoolean(PHOTO_GEOTAG, false);
+        boolean geotag = geotaggingEnabled();
         return new CameraCapture.PhotoOptions(mirrorVertical, captureFolder(),
                 viewerSettings.getString(PROJECT_OVERLAY, ""),
                 viewerSettings.getBoolean(PHOTO_TIMESTAMP, false), geotag,
@@ -812,7 +932,7 @@ public final class MainActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_PERMISSION_REQUEST);
                 return;
             }
-            boolean geotag = viewerSettings.getBoolean(VIDEO_GEOTAG, false);
+            boolean geotag = geotaggingEnabled();
             capture.startVideo(latestFrame, mirrorVertical, new CameraCapture.VideoOptions(
                     folder, viewerSettings.getString(PROJECT_OVERLAY, ""), audio,
                     geotag, locationForCapture(geotag)));

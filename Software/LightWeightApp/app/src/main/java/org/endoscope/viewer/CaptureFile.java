@@ -17,6 +17,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -102,11 +103,10 @@ final class CaptureFile {
         }
     }
 
-    void publish() throws IOException {
+    SavedCapture publish() throws IOException {
         if (folder != null) {
-            if (file != null) {
-                publishToFolder();
-            }
+            Uri document = file == null ? uri : publishToFolder();
+            return new SavedCapture(document, name, mime);
         } else if (uri != null && Build.VERSION.SDK_INT >= 29) {
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.IS_PENDING, 0);
@@ -118,6 +118,8 @@ final class CaptureFile {
             MediaScannerConnection.scanFile(context, new String[]{file.getAbsolutePath()},
                     new String[]{mime}, null);
         }
+        return uri == null ? new SavedCapture(Uri.fromFile(file), file.getName(), mime)
+                : new SavedCapture(uri, name, mime);
     }
 
     void discard() {
@@ -129,7 +131,7 @@ final class CaptureFile {
         removeFile();
     }
 
-    private void publishToFolder() throws IOException {
+    private Uri publishToFolder() throws IOException {
         ContentResolver resolver = context.getContentResolver();
         Uri destination = createDocument(resolver, folder, mime, name);
         try (FileInputStream source = new FileInputStream(file);
@@ -143,9 +145,10 @@ final class CaptureFile {
             throw error;
         }
         removeFile();
+        return destination;
     }
 
-    static void copy(FileInputStream source, OutputStream target) throws IOException {
+    static void copy(InputStream source, OutputStream target) throws IOException {
         byte[] buffer = new byte[64 * 1024];
         int read;
         while ((read = source.read(buffer)) != -1) {
@@ -163,7 +166,7 @@ final class CaptureFile {
         return document;
     }
 
-    private static void removeDocument(ContentResolver resolver, Uri document) {
+    static void removeDocument(ContentResolver resolver, Uri document) {
         try {
             if (!DocumentsContract.deleteDocument(resolver, document)) {
                 Log.w("WF150", "Could not remove incomplete capture");

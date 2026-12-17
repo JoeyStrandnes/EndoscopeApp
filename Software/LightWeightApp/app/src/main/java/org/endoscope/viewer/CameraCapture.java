@@ -30,7 +30,7 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.IntConsumer;
+import java.util.function.BiConsumer;
 
 /** The UI owns capture state; file and encoder operations run on a single worker. */
 final class CameraCapture {
@@ -48,12 +48,12 @@ final class CameraCapture {
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable stateChanged;
-    private final IntConsumer notifyResult;
+    private final BiConsumer<Integer, SavedCapture> notifyResult;
     private VideoSession video;
     private boolean finishing;
     private boolean savingPhoto;
 
-    CameraCapture(Context context, Runnable stateChanged, IntConsumer notifyResult) {
+    CameraCapture(Context context, Runnable stateChanged, BiConsumer<Integer, SavedCapture> notifyResult) {
         this.context = context.getApplicationContext();
         this.stateChanged = stateChanged;
         this.notifyResult = notifyResult;
@@ -78,20 +78,20 @@ final class CameraCapture {
         savingPhoto = true;
         stateChanged.run();
         WORKER.execute(() -> {
-            int message = savePhoto(frame, options)
-                    ? options.geotag() && options.location() == null
-                        ? R.string.photo_saved_without_location : R.string.photo_saved
-                    : R.string.photo_failed;
+            SavedCapture saved = savePhoto(frame, options);
+            int message = resultMessage(saved, options.geotag(), options.location(),
+                    R.string.photo_failed, R.string.photo_saved, R.string.photo_saved_with_location,
+                    R.string.photo_saved_without_location);
             main.post(() -> {
                 savingPhoto = false;
                 stateChanged.run();
-                notifyResult.accept(message);
+                notifyResult.accept(message, saved);
             });
         });
     }
 
     @SuppressLint("ExifInterface") // The platform can write these JPEG GPS tags on API 26+.
-    private boolean savePhoto(Bitmap frame, PhotoOptions options) {
+    private SavedCapture savePhoto(Bitmap frame, PhotoOptions options) {
         CaptureFile output = null;
         File tagged = null;
         Bitmap photo = frame;
@@ -139,12 +139,11 @@ final class CameraCapture {
                     writeJpeg(photo, stream);
                 }
             }
-            output.publish();
-            return true;
+            return output.publish();
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Photo capture failed", error);
             discard(output);
-            return false;
+            return null;
         } finally {
             if (photo != null && photo != frame) {
                 photo.recycle();
@@ -224,12 +223,11 @@ final class CameraCapture {
             return;
         }
         session.ended = true;
-        boolean saved = false;
+        SavedCapture saved = null;
         try {
             if (publish && session.frames > 0) {
                 session.recorder.stop();
-                session.output.publish();
-                saved = true;
+                saved = session.output.publish();
             }
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Could not finalize recording", error);
@@ -240,24 +238,33 @@ final class CameraCapture {
             if (session.recorder != null) {
                 session.recorder.release();
             }
-            if (!saved) {
+            if (saved == null) {
                 discard(session.output);
             }
         }
-        int message = R.string.video_failed;
-        if (saved) {
-            message = session.options.geotag() && session.options.location() == null
-                    ? R.string.video_saved_without_location : R.string.video_saved;
-        }
-        int result = message;
+        SavedCapture published = saved;
+        int message = resultMessage(published, session.options.geotag(), session.options.location(),
+                R.string.video_failed, R.string.video_saved, R.string.video_saved_with_location,
+                R.string.video_saved_without_location);
         main.post(() -> {
             if (video == session) {
                 video = null;
                 finishing = false;
                 stateChanged.run();
-                notifyResult.accept(result);
+                notifyResult.accept(message, published);
             }
         });
+    }
+
+    private static int resultMessage(SavedCapture saved, boolean geotag, Location location,
+                                     int failed, int plain, int withLocation, int withoutLocation) {
+        if (saved == null) {
+            return failed;
+        }
+        if (!geotag) {
+            return plain;
+        }
+        return location != null ? withLocation : withoutLocation;
     }
 
     private static void discard(CaptureFile file) {

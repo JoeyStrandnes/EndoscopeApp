@@ -18,9 +18,11 @@
     <string name="stop_recording">Stop recording</string>
     <string name="saving_video">Saving video…</string>
     <string name="photo_saved">Photo saved.</string>
+    <string name="photo_saved_with_location">Photo saved with location.</string>
     <string name="photo_saved_without_location">Photo saved without a recent phone location.</string>
     <string name="photo_failed">Couldn’t save the photo.</string>
     <string name="video_saved">Video saved.</string>
+    <string name="video_saved_with_location">Video saved with location.</string>
     <string name="video_saved_without_location">Video saved without a recent phone location.</string>
     <string name="video_failed">Couldn’t save the video.</string>
     <string name="capture_permission_required">Allow storage access to save photos and videos.</string>
@@ -49,8 +51,7 @@
     <string name="capture_settings">Capture settings</string>
     <string name="project_overlay">Project text on photos and videos</string>
     <string name="photo_timestamp">Show timestamp on photos</string>
-    <string name="photo_geotag">Tag photos with phone location</string>
-    <string name="video_geotag">Tag videos with phone location</string>
+    <string name="capture_geotag">Tag photos and videos with phone location</string>
     <string name="capture_location_disabled">Turn on Location in Android settings.</string>
     <string name="capture_location_save">Save to start checking for a phone location.</string>
     <string name="capture_location_waiting">Waiting for a recent phone location…</string>
@@ -67,6 +68,15 @@
     <string name="audio_permission_required">Microphone permission is needed for audio in videos.</string>
     <string name="save">Save</string>
     <string name="camera_info">Camera information</string>
+    <string name="last_capture">Last capture</string>
+    <string name="saved_capture_details">%1$s\n\n%2$s</string>
+    <string name="saved_location_checking">Checking the original file for a location…</string>
+    <string name="saved_location_absent">No location in the original file.</string>
+    <string name="saved_location_unavailable">Couldn’t read the original file. If you use a custom folder, choose it again in Capture settings.</string>
+    <string name="saved_location_coordinates">Location in the original file\n%1$s</string>
+    <string name="save_original_copy">Save original copy</string>
+    <string name="original_copy_saved">Original copy saved.</string>
+    <string name="original_copy_failed">Couldn’t save an original copy.</string>
     <string name="battery_level">Camera battery %1$d mV</string>
     <string name="battery_charging">Camera battery charging (%1$d mV)</string>
     <string name="battery_unavailable">Camera battery unavailable</string>
