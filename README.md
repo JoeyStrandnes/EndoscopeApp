@@ -11,7 +11,7 @@ A lightweight Android viewer for the WF150 Wi-Fi endoscope. It provides live pre
 
 **⋮ → Enhance preview** sharpens visible edges, including at the camera’s native display size. It uses a noise threshold and limits brightness changes at edges to reduce halos. The setting is off by default and affects the live view. Captures use the source frames and follow the vertical mirroring setting.
 
-Short-press the physical **Photo** button to take a photo. Long-press it to start recording, then long-press again to stop. Long-press recording depends on the camera firmware sending its video key event. Android 8 and 9 require storage permission for the first capture.
+Press the physical **Photo** button once for a photo, or twice within about half a second to start or stop recording. A single press waits briefly for a possible second tap and saves the frame from the first press. **⋮ → Double-press to record** is on by default. Turn it off for immediate photos on each press. Android 8 and 9 require storage permission for the first capture.
 
 On Android 8 and 9, or to connect manually on a newer phone, choose **⋮ → Wi-Fi settings** and join the camera network there. If Android asks whether to stay connected without internet, choose to stay connected. Return to the app for live preview.
 
@@ -22,7 +22,7 @@ cd Software/LightWeightApp
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-The APK is written to `Software/LightWeightApp/app/build/outputs/apk/debug/app-debug.apk`. The project owner confirmed live preview on their WF150. The physical button mapping still needs a test on the camera. The WF200 and WF80D use a different camera module in the vendor app, and this viewer currently implements the WF150 stream protocol.
+The APK is written to `Software/LightWeightApp/app/build/outputs/apk/debug/app-debug.apk`. Live preview and physical photo events were verified on the project owner’s WF150. The WF200 and WF80D use a different camera module in the vendor app, and this viewer currently implements the WF150 stream protocol.
 
 ## Project layout
 

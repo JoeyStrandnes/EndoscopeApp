@@ -18,7 +18,7 @@ final class Wf150Buttons implements AutoCloseable {
     static final int PHOTO = 1;
     static final int VIDEO = 2;
     private static final int COMMAND_PORT = 50_000;
-    private static final int POLL_DELAY_MS = 200;
+    private static final int POLL_DELAY_MS = 100;
     private static final int RESPONSE_TIMEOUT_MS = 250;
     private static final ExecutorService RECEIVER = Executors.newSingleThreadExecutor(
             task -> new Thread(task, "WF150 buttons"));

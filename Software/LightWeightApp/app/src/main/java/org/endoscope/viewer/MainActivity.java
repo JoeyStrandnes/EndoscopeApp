@@ -22,6 +22,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Size;
 import android.view.View;
@@ -47,10 +48,13 @@ public final class MainActivity extends Activity {
     private static final int WIFI_REQUEST_TIMEOUT_MS = 30_000;
     private static final String VERTICAL_MIRROR = "vertical_mirror";
     private static final String UPSCALE_PREVIEW = "upscale_preview";
+    private static final String DOUBLE_PRESS_RECORDS = "double_press_records";
+    private static final long DOUBLE_PRESS_WINDOW_MS = 650;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Network> cameraNetworks = new LinkedHashSet<>();
     private final Runnable retry = this::connect;
+    private final Runnable pendingCameraPhoto = this::savePendingCameraPhoto;
     private final Runnable releaseWifi = this::stopWifi;
     private final Runnable rejoin = () -> resetWifi(false);
     private ConnectivityManager connectivity;
@@ -60,6 +64,7 @@ public final class MainActivity extends Activity {
     private AlertDialog networkPicker;
     private boolean mirrorVertical;
     private boolean upscalePreview;
+    private boolean doublePressRecords;
     private boolean started;
     private boolean manualWifi;
     private boolean savedRequest;
@@ -71,6 +76,9 @@ public final class MainActivity extends Activity {
     private Wf150Buttons cameraButtons;
     private CameraCapture capture;
     private Bitmap latestFrame;
+    private Bitmap cameraPhotoFrame;
+    private boolean cameraPhotoMirror;
+    private long cameraPhotoDeadline;
     private Button photoButton;
     private Button videoButton;
     private boolean preferTcp;
@@ -112,6 +120,7 @@ public final class MainActivity extends Activity {
         viewerSettings = getPreferences(MODE_PRIVATE);
         mirrorVertical = viewerSettings.getBoolean(VERTICAL_MIRROR, false);
         upscalePreview = viewerSettings.getBoolean(UPSCALE_PREVIEW, false);
+        doublePressRecords = viewerSettings.getBoolean(DOUBLE_PRESS_RECORDS, true);
         applyMirroring();
         applyUpscaling();
         if (Build.VERSION.SDK_INT < 33) {
@@ -364,6 +373,7 @@ public final class MainActivity extends Activity {
         menu.inflate(R.menu.viewer_settings);
         menu.getMenu().findItem(R.id.mirror_vertical).setChecked(mirrorVertical);
         menu.getMenu().findItem(R.id.upscale_preview).setChecked(upscalePreview);
+        menu.getMenu().findItem(R.id.double_press_records).setChecked(doublePressRecords);
         menu.getMenu().findItem(R.id.forget_device).setVisible(!savedCamera.ssid().isEmpty());
         menu.setOnMenuItemClickListener(item -> {
             int action = item.getItemId();
@@ -375,6 +385,10 @@ public final class MainActivity extends Activity {
                 upscalePreview = !upscalePreview;
                 viewerSettings.edit().putBoolean(UPSCALE_PREVIEW, upscalePreview).apply();
                 applyUpscaling();
+            } else if (action == R.id.double_press_records) {
+                doublePressRecords = !doublePressRecords;
+                viewerSettings.edit().putBoolean(DOUBLE_PRESS_RECORDS, doublePressRecords).apply();
+                cancelPendingCameraPhoto();
             } else if (action == R.id.reconnect) {
                 if (cameraNetwork != null) {
                     restart();
@@ -425,8 +439,12 @@ public final class MainActivity extends Activity {
     }
 
     private void takePhoto() {
-        if (started && latestFrame != null && !capture.savingPhoto() && canSaveCapture()) {
-            capture.takePhoto(latestFrame, mirrorVertical);
+        takePhoto(latestFrame, mirrorVertical);
+    }
+
+    private void takePhoto(Bitmap frame, boolean mirror) {
+        if (started && frame != null && !capture.savingPhoto() && canSaveCapture()) {
+            capture.takePhoto(frame, mirror);
         }
     }
 
@@ -440,9 +458,48 @@ public final class MainActivity extends Activity {
 
     private void onCameraButton(int key) {
         switch (key) {
-            case Wf150Buttons.PHOTO -> takePhoto();
-            case Wf150Buttons.VIDEO -> toggleVideo();
+            case Wf150Buttons.PHOTO -> onCameraPhotoPress();
+            case Wf150Buttons.VIDEO -> {
+                cancelPendingCameraPhoto();
+                toggleVideo();
+            }
         }
+    }
+
+    private void onCameraPhotoPress() {
+        if (!doublePressRecords) {
+            takePhoto();
+            return;
+        }
+        if (!started || latestFrame == null) {
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (cameraPhotoFrame != null) {
+            if (now < cameraPhotoDeadline) {
+                cancelPendingCameraPhoto();
+                toggleVideo();
+                return;
+            }
+            savePendingCameraPhoto();
+        }
+        // Keep the frame visible at the first press while waiting for a second.
+        cameraPhotoFrame = latestFrame;
+        cameraPhotoMirror = mirrorVertical;
+        cameraPhotoDeadline = now + DOUBLE_PRESS_WINDOW_MS;
+        main.postAtTime(pendingCameraPhoto, cameraPhotoDeadline);
+    }
+
+    private void savePendingCameraPhoto() {
+        Bitmap frame = cameraPhotoFrame;
+        boolean mirror = cameraPhotoMirror;
+        cancelPendingCameraPhoto();
+        takePhoto(frame, mirror);
+    }
+
+    private void cancelPendingCameraPhoto() {
+        main.removeCallbacks(pendingCameraPhoto);
+        cameraPhotoFrame = null;
     }
 
     private void updateCaptureButtons() {
@@ -588,6 +645,7 @@ public final class MainActivity extends Activity {
 
     private void stopStream() {
         main.removeCallbacks(retry);
+        cancelPendingCameraPhoto();
         if (cameraButtons != null) {
             cameraButtons.close();
             cameraButtons = null;

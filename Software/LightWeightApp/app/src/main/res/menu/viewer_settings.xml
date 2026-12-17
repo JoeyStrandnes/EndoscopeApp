@@ -7,6 +7,10 @@
         android:id="@+id/upscale_preview"
         android:checkable="true"
         android:title="@string/upscale_preview" />
+    <item
+        android:id="@+id/double_press_records"
+        android:checkable="true"
+        android:title="@string/double_press_records" />
     <item android:id="@+id/reconnect" android:title="@string/reconnect" />
     <item android:id="@+id/wifi_settings" android:title="@string/wifi_settings" />
     <item android:id="@+id/forget_device" android:title="@string/forget_device" />

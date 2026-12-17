@@ -53,6 +53,16 @@ public class Wf150ButtonsTest {
         assertEquals(Wf150Buttons.PHOTO, keys.read(reply(1, 104), 19));
     }
 
+    @Test
+    public void twoSeparatePhotoPressesAreDeliveredOnceEach() {
+        Wf150Buttons.KeyEvents keys = new Wf150Buttons.KeyEvents();
+        assertEquals(0, keys.read(reply(0, 0), 19));
+        assertEquals(Wf150Buttons.PHOTO, keys.read(reply(1, 1), 19));
+        assertEquals(0, keys.read(reply(1, 1), 19));
+        assertEquals(Wf150Buttons.PHOTO, keys.read(reply(1, 2), 19));
+        assertEquals(0, keys.read(reply(1, 2), 19));
+    }
+
     private static byte[] reply(int key, int event) {
         byte[] packet = new byte[19];
         System.arraycopy("RETCMD".getBytes(StandardCharsets.US_ASCII), 0, packet, 0, 6);
