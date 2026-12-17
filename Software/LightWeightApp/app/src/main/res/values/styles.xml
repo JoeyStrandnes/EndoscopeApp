@@ -1,5 +1,8 @@
 <resources>
     <style name="EndoscopeTheme" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#141719</item>
+        <item name="android:windowBackground">#14201F</item>
+        <item name="android:colorAccent">#A6E5CF</item>
+        <item name="android:statusBarColor">#14201F</item>
+        <item name="android:navigationBarColor">#080C0E</item>
     </style>
 </resources>

@@ -1,0 +1,9 @@
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/mirror_vertical"
+        android:checkable="true"
+        android:title="@string/mirror_vertical" />
+    <item android:id="@+id/reconnect" android:title="@string/reconnect" />
+    <item android:id="@+id/wifi_settings" android:title="@string/wifi_settings" />
+    <item android:id="@+id/forget_device" android:title="@string/forget_device" />
+</menu>

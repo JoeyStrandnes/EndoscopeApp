@@ -7,14 +7,6 @@
     android:paddingEnd="24dp">
 
     <EditText
-        android:id="@+id/camera_ssid"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="@string/camera_ssid"
-        android:inputType="textVisiblePassword"
-        android:maxLines="1" />
-
-    <EditText
         android:id="@+id/camera_password"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

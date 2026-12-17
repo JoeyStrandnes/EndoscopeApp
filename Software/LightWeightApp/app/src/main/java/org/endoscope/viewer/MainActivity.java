@@ -5,14 +5,18 @@ import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Insets;
+import android.location.LocationManager;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
+import android.net.MacAddress;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
+import android.net.wifi.WifiManager;
 import android.net.wifi.WifiNetworkSpecifier;
 import android.os.Build;
 import android.os.Bundle;
@@ -22,14 +26,13 @@ import android.provider.Settings;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.LinkedHashSet;
 import java.util.Objects;
@@ -38,7 +41,9 @@ import java.util.Set;
 public final class MainActivity extends Activity {
     private static final long MAX_RETRY_MS = 8_000;
     private static final int WIFI_PERMISSION_REQUEST = 1;
+    private static final int SCAN_PERMISSION_REQUEST = 2;
     private static final int WIFI_REQUEST_TIMEOUT_MS = 30_000;
+    private static final String VERTICAL_MIRROR = "vertical_mirror";
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Network> cameraNetworks = new LinkedHashSet<>();
@@ -48,7 +53,9 @@ public final class MainActivity extends Activity {
     private ConnectivityManager connectivity;
     private ConnectivityManager.NetworkCallback wifiCallback;
     private SavedCamera savedCamera;
-    private Button deviceButton;
+    private SharedPreferences viewerSettings;
+    private AlertDialog networkPicker;
+    private boolean mirrorVertical;
     private boolean started;
     private boolean manualWifi;
     private boolean savedRequest;
@@ -83,22 +90,13 @@ public final class MainActivity extends Activity {
         }
         preview = findViewById(R.id.preview);
         status = findViewById(R.id.status);
-        deviceButton = findViewById(R.id.saved_device);
-        deviceButton.setVisibility(Build.VERSION.SDK_INT >= 29 ? View.VISIBLE : View.GONE);
-        deviceButton.setOnClickListener(view -> editDevice());
-        updateDeviceButton();
-        findViewById(R.id.wifi_settings).setOnClickListener(view -> {
-            manualWifi = true;
-            resetWifi(false);
-            startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
-        });
-        findViewById(R.id.reconnect).setOnClickListener(view -> {
-            if (cameraNetwork != null) {
-                restart();
-            } else {
-                resetWifi(true);
-            }
-        });
+        viewerSettings = getPreferences(MODE_PRIVATE);
+        mirrorVertical = viewerSettings.getBoolean(VERTICAL_MIRROR, false);
+        applyMirroring();
+        View addSensor = findViewById(R.id.add_sensor);
+        addSensor.setVisibility(Build.VERSION.SDK_INT >= 29 ? View.VISIBLE : View.GONE);
+        addSensor.setOnClickListener(view -> openNetworkPicker());
+        findViewById(R.id.settings).setOnClickListener(this::showSettings);
     }
 
     @Override
@@ -123,6 +121,10 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStop() {
         started = false;
+        if (networkPicker != null) {
+            networkPicker.dismiss();
+            networkPicker = null;
+        }
         if (savedRequest && cameraNetwork == null) {
             // The system Wi-Fi approval screen may cover this activity.
             stopStream();
@@ -169,6 +171,14 @@ public final class MainActivity extends Activity {
         if (requestCode == WIFI_PERMISSION_REQUEST) {
             wifiPermissionPending = false;
             resetWifi(false);
+        } else if (requestCode == SCAN_PERMISSION_REQUEST) {
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED) {
+                openNetworkPicker();
+            } else {
+                showScanMessage(R.string.location_permission_missing, R.string.wifi_settings,
+                        this::openWifiSettings);
+            }
         }
     }
 
@@ -204,22 +214,26 @@ public final class MainActivity extends Activity {
 
     @TargetApi(29)
     private void requestSavedWifi(String ssid) {
-        String password;
+        NetworkRequest request;
         try {
-            password = savedCamera.password(ssid);
-        } catch (GeneralSecurityException | IOException error) {
+            WifiNetworkSpecifier.Builder specifier = new WifiNetworkSpecifier.Builder().setSsid(ssid);
+            String bssid = savedCamera.bssid();
+            if (!bssid.isEmpty()) {
+                specifier.setBssid(MacAddress.fromString(bssid));
+            }
+            String password = savedCamera.password(ssid);
+            if (!password.isEmpty()) {
+                specifier.setWpa2Passphrase(password);
+            }
+            request = new NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .setNetworkSpecifier(specifier.build())
+                    .build();
+        } catch (GeneralSecurityException | IOException | IllegalArgumentException error) {
             status.setText(R.string.profile_read_failed);
             return;
         }
-        WifiNetworkSpecifier.Builder specifier = new WifiNetworkSpecifier.Builder().setSsid(ssid);
-        if (!password.isEmpty()) {
-            specifier.setWpa2Passphrase(password);
-        }
-        NetworkRequest request = new NetworkRequest.Builder()
-                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .setNetworkSpecifier(specifier.build())
-                .build();
         wifiCallback = new ConnectivityManager.NetworkCallback() {
             @Override
             public void onLinkPropertiesChanged(Network network, LinkProperties properties) {
@@ -315,64 +329,119 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void updateDeviceButton() {
-        deviceButton.setText(savedCamera.ssid().isEmpty() ? R.string.add_device : R.string.edit_device);
-    }
-
-    private void editDevice() {
-        String savedSsid = savedCamera.ssid();
-        View fields = getLayoutInflater().inflate(R.layout.dialog_saved_camera, null);
-        EditText ssid = fields.findViewById(R.id.camera_ssid);
-        EditText password = fields.findViewById(R.id.camera_password);
-        ssid.setText(savedSsid);
-        try {
-            password.setText(savedCamera.password(savedSsid));
-        } catch (GeneralSecurityException | IOException error) {
-            password.setError(getText(R.string.profile_read_failed));
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(this)
-                .setTitle(savedSsid.isEmpty() ? R.string.add_device : R.string.edit_device)
-                .setView(fields)
-                .setPositiveButton(R.string.save_device, null)
-                .setNegativeButton(android.R.string.cancel, null);
-        if (!savedSsid.isEmpty()) {
-            builder.setNeutralButton(R.string.forget_device, (dialog, button) -> {
+    private void showSettings(View anchor) {
+        PopupMenu menu = new PopupMenu(this, anchor);
+        menu.inflate(R.menu.viewer_settings);
+        menu.getMenu().findItem(R.id.mirror_vertical).setChecked(mirrorVertical);
+        menu.getMenu().findItem(R.id.forget_device).setVisible(!savedCamera.ssid().isEmpty());
+        menu.setOnMenuItemClickListener(item -> {
+            int action = item.getItemId();
+            if (action == R.id.mirror_vertical) {
+                mirrorVertical = !mirrorVertical;
+                viewerSettings.edit().putBoolean(VERTICAL_MIRROR, mirrorVertical).apply();
+                applyMirroring();
+            } else if (action == R.id.reconnect) {
+                if (cameraNetwork != null) {
+                    restart();
+                } else {
+                    resetWifi(true);
+                }
+            } else if (action == R.id.wifi_settings) {
+                openWifiSettings();
+            } else if (action == R.id.forget_device) {
                 if (savedCamera.forget()) {
-                    updateDeviceButton();
                     resetWifi(false);
                 } else {
                     showSaveError();
                 }
-            });
-        }
-        AlertDialog dialog = builder.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-            String name = ssid.getText().toString();
-            String secret = password.getText().toString();
-            if (name.trim().isEmpty() || !StandardCharsets.UTF_8.newEncoder().canEncode(name)
-                    || name.getBytes(StandardCharsets.UTF_8).length > 32) {
-                ssid.setError(getText(R.string.invalid_ssid));
-                return;
             }
-            if (!secret.isEmpty() && (secret.length() < 8 || secret.length() > 63
-                    || !secret.chars().allMatch(character -> character >= 32 && character <= 126))) {
+            return true;
+        });
+        menu.show();
+    }
+
+    private void applyMirroring() {
+        preview.setScaleY(mirrorVertical ? -1f : 1f);
+    }
+
+    private void openWifiSettings() {
+        manualWifi = true;
+        resetWifi(false);
+        startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
+    }
+
+    private void openNetworkPicker() {
+        if (Build.VERSION.SDK_INT < 29 || isFinishing() || isDestroyed()) {
+            return;
+        }
+        WifiManager wifi = getApplicationContext().getSystemService(WifiManager.class);
+        if (wifi == null || !wifi.isWifiEnabled()) {
+            showScanMessage(R.string.wifi_disabled, R.string.wifi_settings, this::openWifiSettings);
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, SCAN_PERMISSION_REQUEST);
+            return;
+        }
+        if (!getSystemService(LocationManager.class).isLocationEnabled()) {
+            showScanMessage(R.string.location_disabled, R.string.location_settings,
+                    () -> startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)));
+            return;
+        }
+        networkPicker = CameraNetworkPicker.show(this, wifi, this::connectToPickedNetwork);
+    }
+
+    private void showScanMessage(int message, int actionLabel, Runnable action) {
+        new AlertDialog.Builder(this)
+                .setMessage(message)
+                .setPositiveButton(actionLabel, (dialog, button) -> action.run())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void connectToPickedNetwork(CameraNetworkPicker.NetworkChoice choice) {
+        networkPicker = null;
+        if (!choice.protectedByWpa2()) {
+            savePickedNetwork(choice, "");
+            return;
+        }
+        View fields = getLayoutInflater().inflate(R.layout.dialog_saved_camera, null);
+        EditText password = fields.findViewById(R.id.camera_password);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(choice.ssid())
+                .setView(fields)
+                .setPositiveButton(R.string.save_device, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            String secret = password.getText().toString();
+            if (secret.length() < 8 || secret.length() > 63
+                    || !secret.chars().allMatch(character -> character >= 32 && character <= 126)) {
                 password.setError(getText(R.string.invalid_password));
                 return;
             }
-            try {
-                if (!savedCamera.save(name, secret)) {
-                    showSaveError();
-                    return;
-                }
-            } catch (GeneralSecurityException | IOException error) {
-                showSaveError();
-                return;
+            if (savePickedNetwork(choice, secret)) {
+                dialog.dismiss();
             }
-            dialog.dismiss();
-            manualWifi = false;
-            updateDeviceButton();
-            resetWifi(true);
         });
+    }
+
+    private boolean savePickedNetwork(CameraNetworkPicker.NetworkChoice choice, String password) {
+        try {
+            String bssid = choice.bssid() == null ? "" : choice.bssid();
+            if (!savedCamera.save(choice.ssid(), bssid, password)) {
+                showSaveError();
+                return false;
+            }
+        } catch (GeneralSecurityException | IOException error) {
+            showSaveError();
+            return false;
+        }
+        manualWifi = false;
+        resetWifi(true);
+        return true;
     }
 
     private void showSaveError() {

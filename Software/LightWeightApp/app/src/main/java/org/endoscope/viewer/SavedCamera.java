@@ -20,6 +20,7 @@ final class SavedCamera {
     private static final String KEYSTORE = "AndroidKeyStore";
     private static final String KEY = "saved-wf150-wifi";
     private static final String SSID = "ssid";
+    private static final String BSSID = "bssid";
     private static final String PASSWORD = "password";
     private static final String PASSWORD_IV = "password_iv";
     private static final String CIPHER = "AES/GCM/NoPadding";
@@ -32,6 +33,10 @@ final class SavedCamera {
 
     String ssid() {
         return preferences.getString(SSID, "");
+    }
+
+    String bssid() {
+        return preferences.getString(BSSID, "");
     }
 
     String password(String ssid) throws GeneralSecurityException, IOException {
@@ -51,8 +56,8 @@ final class SavedCamera {
         }
     }
 
-    boolean save(String ssid, String password) throws GeneralSecurityException, IOException {
-        SharedPreferences.Editor editor = preferences.edit().putString(SSID, ssid);
+    boolean save(String ssid, String bssid, String password) throws GeneralSecurityException, IOException {
+        SharedPreferences.Editor editor = preferences.edit().putString(SSID, ssid).putString(BSSID, bssid);
         if (password.isEmpty()) {
             editor.remove(PASSWORD).remove(PASSWORD_IV);
         } else {
