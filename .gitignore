@@ -1,0 +1,6 @@
+/Software/OriginalApp/*.apk
+/Software/OriginalApp/*.xapk
+/Software/LightWeightApp/.gradle/
+/Software/LightWeightApp/.idea/
+/Software/LightWeightApp/local.properties
+/Software/LightWeightApp/**/build/

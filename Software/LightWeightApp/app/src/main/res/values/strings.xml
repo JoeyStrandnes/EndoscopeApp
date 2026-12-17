@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">WF150 Endoscope</string>
+    <string name="preview">Endoscope live preview</string>
+    <string name="waiting_wifi">Join the camera’s Wi-Fi network (Wifi Cam_…).</string>
+    <string name="connecting">Connecting to the WF150…</string>
+    <string name="live">WF150 live</string>
+    <string name="retrying">Camera stream unavailable. Retrying…</string>
+    <string name="wifi_settings">Wi-Fi settings</string>
+    <string name="reconnect">Reconnect</string>
+</resources>
