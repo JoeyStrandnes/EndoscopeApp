@@ -24,6 +24,43 @@ cd Software/LightWeightApp
 
 The APK is written to `Software/LightWeightApp/app/build/outputs/apk/debug/app-debug.apk`. Live preview and physical photo events were verified on the project owner’s WF150. The WF200 and WF80D use a different camera module in the vendor app, and this viewer currently implements the WF150 stream protocol.
 
+## In progress
+
+- [ ] Validate the WF200, WF80D, and other Wi-Fi models on hardware before listing them as supported. The WF150 is currently the verified model.
+- [ ] Read the live WF150 resolution list and test whether selecting a higher mode increases detail. The vendor app enlarges 1280 × 720 photos to 1920 × 1080 before saving. See the [WF150 resolution notes](Documentation/WF150.md#capture-resolution).
+
+## Planned after button recording
+
+| Area | Feature |
+| --- | --- |
+| Viewer | Redesign the full app with the marine-blue palette used by the other projects, and generate an original app logo and launcher icon. |
+| Viewer | Show a circular loading indicator while connecting or reconnecting. |
+| Device | Read battery status from the WF150 and show a small battery icon next to its name. |
+| Photos | Add optional GPS coordinates in JPEG metadata using the phone's location at capture. Keep geotagging off by default. |
+| Storage | Let the user choose where photos and videos are saved. |
+| Overlays | Add optional editable text, such as a project name, as a watermark or overlay. |
+| Photos | Add an optional visible capture timestamp on saved photos. |
+| Video | Add optional microphone audio for spoken notes during recording. |
+| Audio notes | Explore dictation or transcription as a separate option. |
+
+## Publish a GitHub release
+
+The [Publish Android release workflow](.github/workflows/android-release.yml) builds and tests the tagged source, signs the release APK, and attaches it and a SHA-256 checksum to GitHub Releases. It creates a draft by default.
+
+1. Create a dedicated Android release keystore and retain it for future updates. In GitHub, add these repository secrets under **Settings → Secrets and variables → Actions**. [GitHub Actions secrets](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions).
+
+   | Secret | Value |
+   | --- | --- |
+   | `ANDROID_RELEASE_KEYSTORE_BASE64` | Base64-encoded release keystore file |
+   | `ANDROID_RELEASE_KEYSTORE_PASSWORD` | Keystore password |
+   | `ANDROID_RELEASE_KEY_ALIAS` | Signing key alias |
+   | `ANDROID_RELEASE_KEY_PASSWORD` | Signing key password |
+
+2. Push the workflow to the default branch. Create and push a tag matching the app's `versionName`, for example `v0.5.2`, on the commit to release.
+3. Go to **Actions → Publish Android release → Run workflow**, enter the tag, and leave **Publish** cleared to review the draft in Releases. Enable it to publish as soon as the workflow uploads both assets.
+
+Android requires the same signing certificate for in-place updates. A release signed with the release key cannot upgrade a differently signed debug APK.
+
 ## Project layout
 
 - [Software/LightWeightApp](Software/LightWeightApp) contains the Android project.
