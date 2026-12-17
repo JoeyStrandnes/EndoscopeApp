@@ -23,11 +23,11 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.util.Size;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.EditText;
-import android.widget.ImageView;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -44,6 +44,7 @@ public final class MainActivity extends Activity {
     private static final int SCAN_PERMISSION_REQUEST = 2;
     private static final int WIFI_REQUEST_TIMEOUT_MS = 30_000;
     private static final String VERTICAL_MIRROR = "vertical_mirror";
+    private static final String UPSCALE_PREVIEW = "upscale_preview";
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Network> cameraNetworks = new LinkedHashSet<>();
@@ -56,6 +57,7 @@ public final class MainActivity extends Activity {
     private SharedPreferences viewerSettings;
     private AlertDialog networkPicker;
     private boolean mirrorVertical;
+    private boolean upscalePreview;
     private boolean started;
     private boolean manualWifi;
     private boolean savedRequest;
@@ -66,7 +68,7 @@ public final class MainActivity extends Activity {
     private boolean preferTcp;
     private boolean receivedFrame;
     private long retryDelayMs = 1_000;
-    private ImageView preview;
+    private PreviewView preview;
     private TextView status;
 
     @Override
@@ -92,7 +94,13 @@ public final class MainActivity extends Activity {
         status = findViewById(R.id.status);
         viewerSettings = getPreferences(MODE_PRIVATE);
         mirrorVertical = viewerSettings.getBoolean(VERTICAL_MIRROR, false);
+        upscalePreview = viewerSettings.getBoolean(UPSCALE_PREVIEW, false);
         applyMirroring();
+        applyUpscaling();
+        if (Build.VERSION.SDK_INT < 33) {
+            preview.addOnLayoutChangeListener((view, left, top, right, bottom,
+                                               oldLeft, oldTop, oldRight, oldBottom) -> adjustSoftwareUpscale());
+        }
         View addSensor = findViewById(R.id.add_sensor);
         addSensor.setVisibility(Build.VERSION.SDK_INT >= 29 ? View.VISIBLE : View.GONE);
         addSensor.setOnClickListener(view -> openNetworkPicker());
@@ -333,6 +341,7 @@ public final class MainActivity extends Activity {
         PopupMenu menu = new PopupMenu(this, anchor);
         menu.inflate(R.menu.viewer_settings);
         menu.getMenu().findItem(R.id.mirror_vertical).setChecked(mirrorVertical);
+        menu.getMenu().findItem(R.id.upscale_preview).setChecked(upscalePreview);
         menu.getMenu().findItem(R.id.forget_device).setVisible(!savedCamera.ssid().isEmpty());
         menu.setOnMenuItemClickListener(item -> {
             int action = item.getItemId();
@@ -340,6 +349,10 @@ public final class MainActivity extends Activity {
                 mirrorVertical = !mirrorVertical;
                 viewerSettings.edit().putBoolean(VERTICAL_MIRROR, mirrorVertical).apply();
                 applyMirroring();
+            } else if (action == R.id.upscale_preview) {
+                upscalePreview = !upscalePreview;
+                viewerSettings.edit().putBoolean(UPSCALE_PREVIEW, upscalePreview).apply();
+                applyUpscaling();
             } else if (action == R.id.reconnect) {
                 if (cameraNetwork != null) {
                     restart();
@@ -362,6 +375,19 @@ public final class MainActivity extends Activity {
 
     private void applyMirroring() {
         preview.setScaleY(mirrorVertical ? -1f : 1f);
+    }
+
+    private void applyUpscaling() {
+        preview.setUpscale(upscalePreview);
+        adjustSoftwareUpscale();
+    }
+
+    private void adjustSoftwareUpscale() {
+        if (stream != null) {
+            Size targetSize = upscalePreview && Build.VERSION.SDK_INT < 33
+                    ? new Size(preview.getWidth(), preview.getHeight()) : null;
+            stream.setSoftwareUpscaleSize(targetSize);
+        }
     }
 
     private void openWifiSettings() {
@@ -466,7 +492,7 @@ public final class MainActivity extends Activity {
             @Override
             public void onFrame(Wf150Stream source, Bitmap frame) {
                 if (stream == source) {
-                    preview.setImageBitmap(frame);
+                    preview.setFrame(frame);
                     if (!receivedFrame) {
                         status.setText(R.string.live);
                         receivedFrame = true;
@@ -488,6 +514,7 @@ public final class MainActivity extends Activity {
                 }
             }
         }, preferTcp);
+        adjustSoftwareUpscale();
         stream.start();
     }
 
@@ -497,7 +524,7 @@ public final class MainActivity extends Activity {
             stream.close();
             stream = null;
         }
-        preview.setImageDrawable(null);
+        preview.setFrame(null);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 }

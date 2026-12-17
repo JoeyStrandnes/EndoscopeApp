@@ -61,12 +61,11 @@
             android:src="@drawable/ic_overflow" />
     </LinearLayout>
 
-    <ImageView
+    <org.endoscope.viewer.PreviewView
         android:id="@+id/preview"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:background="#080C0E"
-        android:contentDescription="@string/preview"
-        android:scaleType="fitCenter" />
+        android:contentDescription="@string/preview" />
 </LinearLayout>

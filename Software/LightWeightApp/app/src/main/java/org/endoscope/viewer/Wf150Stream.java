@@ -6,6 +6,7 @@ import android.net.Network;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.util.Log;
+import android.util.Size;
 
 import java.io.BufferedInputStream;
 import java.io.EOFException;
@@ -31,6 +32,9 @@ final class Wf150Stream implements AutoCloseable {
     private static final int KEEPALIVE_MS = 600;
     private static final int FRAME_TIMEOUT_MS = 4_000;
     private static final int MAX_TCP_FRAME = 2 << 20;
+    private static final float MAX_SOFTWARE_UPSCALE = 1.5f;
+    private static final int MAX_UPSCALED_EDGE = 1920;
+    private static final int MAX_UPSCALED_SHORT_EDGE = 1080;
     private static final byte[] FRAME_START = "BoundaryS".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] FRAME_END = "BoundaryE".getBytes(StandardCharsets.US_ASCII);
     private static final ExecutorService RECEIVER = Executors.newSingleThreadExecutor(
@@ -47,6 +51,7 @@ final class Wf150Stream implements AutoCloseable {
     private final AtomicBoolean framePending = new AtomicBoolean();
     private volatile Socket tcpSocket;
     private volatile boolean closed;
+    private volatile Size softwareUpscaleSize;
     private long lastFrame;
     final boolean tcp;
 
@@ -55,6 +60,10 @@ final class Wf150Stream implements AutoCloseable {
         this.main = main;
         this.listener = listener;
         this.tcp = tcp;
+    }
+
+    void setSoftwareUpscaleSize(Size previewSize) {
+        softwareUpscaleSize = previewSize;
     }
 
     void start() {
@@ -254,16 +263,34 @@ final class Wf150Stream implements AutoCloseable {
             framePending.set(false);
             return;
         }
+        Size previewSize = softwareUpscaleSize;
+        Bitmap previewFrame = previewSize == null ? bitmap : upscale(bitmap, previewSize);
         lastFrame = SystemClock.elapsedRealtime();
         main.post(() -> {
             try {
                 if (!closed) {
-                    listener.onFrame(this, bitmap);
+                    listener.onFrame(this, previewFrame);
                 }
             } finally {
                 framePending.set(false);
             }
         });
+    }
+
+    private static Bitmap upscale(Bitmap frame, Size previewSize) {
+        int width = frame.getWidth();
+        int height = frame.getHeight();
+        float displayScale = Math.min((float) previewSize.getWidth() / width,
+                (float) previewSize.getHeight() / height);
+        float boundedScale = Math.min(MAX_SOFTWARE_UPSCALE, Math.min(
+                (float) MAX_UPSCALED_EDGE / Math.max(width, height),
+                (float) MAX_UPSCALED_SHORT_EDGE / Math.min(width, height)));
+        float scale = Math.min(displayScale, boundedScale);
+        if (scale <= 1f) {
+            return frame;
+        }
+        return Bitmap.createScaledBitmap(frame, Math.round(width * scale),
+                Math.round(height * scale), true);
     }
 
     private void checkFrameTimeout(long now) throws SocketTimeoutException {

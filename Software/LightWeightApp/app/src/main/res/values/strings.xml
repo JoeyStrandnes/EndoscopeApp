@@ -10,6 +10,7 @@
     <string name="add_device">Add sensor</string>
     <string name="settings">Settings</string>
     <string name="mirror_vertical">Vertical mirroring</string>
+    <string name="upscale_preview">Upscale preview</string>
     <string name="choose_network">Choose the sensor’s Wi-Fi</string>
     <string name="scanning_networks">Looking for nearby Wi-Fi networks…</string>
     <string name="empty_networks">No open or WPA2 networks found. Turn on the sensor, then scan again.</string>
