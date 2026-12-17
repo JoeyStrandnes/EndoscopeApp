@@ -7,9 +7,11 @@ A lightweight Android viewer for the WF150 Wi-Fi endoscope. It provides live pre
 1. Open [Software/LightWeightApp](Software/LightWeightApp) in Android Studio. Use JDK 17 and install Android SDK Platform 35 if prompted.
 2. Select your Android phone (Android 8.0 or later) and run the `app` configuration.
 3. Power on the camera and open **WF150 Endoscope**. On Android 10 or later, tap the circular **+**, allow Android’s precise location permission for the Wi-Fi scan, and select your sensor’s network (for example, `Wifi Cam_733d5c`). For a WPA2-protected camera, enter its Wi-Fi password. Approve the connection prompt if Android shows one.
-4. On subsequent launches the app looks for the saved network. Rotate the phone to resize the live preview while keeping the camera connection. Open **⋮** for **Vertical mirroring**, **Upscale preview**, **Reconnect**, **Wi-Fi settings**, and **Forget sensor**. Both preview settings are remembered across launches.
+4. On subsequent launches the app looks for the saved network. Rotate the phone to resize the live preview while keeping the camera connection. Use **Take photo** or **Record video** below the preview. The app saves JPEG photos and silent MP4 recordings to **DCIM/WF150**.
 
-**Upscale preview** improves edge definition when the image needs to be enlarged to fit the screen. It is off by default and uses the same camera feed and framing in either mode.
+**⋮ → Enhance preview** adds stronger edge sharpening, including at the camera’s native display size. The setting is off by default and affects the live view. Captures use the source frames and follow the vertical mirroring setting.
+
+The physical camera button takes a photo by default. A separate record event from the camera starts or stops recording. If your unit only sends the photo event, choose **⋮ → Camera button records video** to use that button for recording instead. Android 8 and 9 require storage permission for the first capture.
 
 On Android 8 and 9, or to connect manually on a newer phone, choose **⋮ → Wi-Fi settings** and join the camera network there. If Android asks whether to stay connected without internet, choose to stay connected. Return to the app for live preview.
 
@@ -20,7 +22,7 @@ cd Software/LightWeightApp
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-The APK is written to `Software/LightWeightApp/app/build/outputs/apk/debug/app-debug.apk`. The project owner confirmed live preview on their WF150 using the original debug build. The network picker and mirroring still need a phone test. The WF200 and WF80D use a different camera module in the vendor app, and this viewer currently implements the WF150 stream protocol.
+The APK is written to `Software/LightWeightApp/app/build/outputs/apk/debug/app-debug.apk`. The project owner confirmed live preview on their WF150. The physical button mapping still needs a test on the camera. The WF200 and WF80D use a different camera module in the vendor app, and this viewer currently implements the WF150 stream protocol.
 
 ## Project layout
 

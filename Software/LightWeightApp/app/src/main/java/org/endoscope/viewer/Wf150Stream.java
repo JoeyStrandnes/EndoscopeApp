@@ -2,6 +2,9 @@ package org.endoscope.viewer;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
 import android.net.Network;
 import android.os.Handler;
 import android.os.SystemClock;
@@ -41,7 +44,7 @@ final class Wf150Stream implements AutoCloseable {
             task -> new Thread(task, "WF150 preview"));
 
     interface Listener {
-        void onFrame(Wf150Stream source, Bitmap frame);
+        void onFrame(Wf150Stream source, Bitmap frame, Bitmap previewFrame);
         void onDisconnected(Wf150Stream source);
     }
 
@@ -269,7 +272,7 @@ final class Wf150Stream implements AutoCloseable {
         main.post(() -> {
             try {
                 if (!closed) {
-                    listener.onFrame(this, previewFrame);
+                    listener.onFrame(this, bitmap, previewFrame);
                 }
             } finally {
                 framePending.set(false);
@@ -280,17 +283,64 @@ final class Wf150Stream implements AutoCloseable {
     private static Bitmap upscale(Bitmap frame, Size previewSize) {
         int width = frame.getWidth();
         int height = frame.getHeight();
+        if (width < 3 || height < 3 || Math.max(width, height) > MAX_UPSCALED_EDGE
+                || Math.min(width, height) > MAX_UPSCALED_SHORT_EDGE) {
+            return frame;
+        }
         float displayScale = Math.min((float) previewSize.getWidth() / width,
                 (float) previewSize.getHeight() / height);
         float boundedScale = Math.min(MAX_SOFTWARE_UPSCALE, Math.min(
                 (float) MAX_UPSCALED_EDGE / Math.max(width, height),
                 (float) MAX_UPSCALED_SHORT_EDGE / Math.min(width, height)));
-        float scale = Math.min(displayScale, boundedScale);
-        if (scale <= 1f) {
-            return frame;
+        float scale = Math.max(1f, Math.min(displayScale, boundedScale));
+        int outputWidth = Math.round(width * scale);
+        int outputHeight = Math.round(height * scale);
+        Bitmap output = Bitmap.createBitmap(outputWidth, outputHeight, Bitmap.Config.RGB_565);
+        new Canvas(output).drawBitmap(frame, null, new Rect(0, 0, outputWidth, outputHeight),
+                new Paint(Paint.FILTER_BITMAP_FLAG));
+        sharpen(output);
+        return output;
+    }
+
+    private static void sharpen(Bitmap frame) {
+        int width = frame.getWidth();
+        int height = frame.getHeight();
+        int[] previous = new int[width];
+        int[] row = new int[width];
+        int[] next = new int[width];
+        int[] result = new int[width];
+        frame.getPixels(row, 0, width, 0, 0, width, 1);
+        frame.getPixels(next, 0, width, 0, 1, width, 1);
+        for (int y = 1; y < height - 1; y++) {
+            int[] spare = previous;
+            previous = row;
+            row = next;
+            next = spare;
+            frame.getPixels(next, 0, width, 0, y + 1, width, 1);
+            result[0] = row[0];
+            result[width - 1] = row[width - 1];
+            for (int x = 1; x < width - 1; x++) {
+                int pixel = row[x];
+                int green = green(pixel);
+                int neighbors = green(row[x - 1]) + green(row[x + 1])
+                        + green(previous[x]) + green(next[x]);
+                int detail = ((green * 4 - neighbors) * 5) / 16;
+                int change = Math.max(-55, Math.min(55, detail));
+                result[x] = 0xff000000
+                        | clampColor((pixel >>> 16 & 255) + change) << 16
+                        | clampColor(green + change) << 8
+                        | clampColor((pixel & 255) + change);
+            }
+            frame.setPixels(result, 0, width, 0, y, width, 1);
         }
-        return Bitmap.createScaledBitmap(frame, Math.round(width * scale),
-                Math.round(height * scale), true);
+    }
+
+    private static int green(int pixel) {
+        return pixel >>> 8 & 255;
+    }
+
+    private static int clampColor(int value) {
+        return Math.max(0, Math.min(255, value));
     }
 
     private void checkFrameTimeout(long now) throws SocketTimeoutException {

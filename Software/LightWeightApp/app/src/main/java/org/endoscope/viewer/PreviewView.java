@@ -60,12 +60,12 @@ public final class PreviewView extends View {
         float scale = Math.min(getWidth() / width, getHeight() / height);
         float left = (getWidth() - width * scale) / 2f;
         float top = (getHeight() - height * scale) / 2f;
-        if (Build.VERSION.SDK_INT >= 33 && filter != null && scale > 1f
+        if (Build.VERSION.SDK_INT >= 33 && filter != null
                 && canvas.isHardwareAccelerated()) {
             int saved = canvas.save();
             canvas.translate(left, top);
             canvas.scale(scale, scale);
-            paint.setShader(filter.atScale(Math.min(scale, MAX_UPSCALE)));
+            paint.setShader(filter.atScale(Math.max(1f, Math.min(scale, MAX_UPSCALE))));
             canvas.drawRect(0f, 0f, width, height, paint);
             paint.setShader(null);
             canvas.restoreToCount(saved);
@@ -77,8 +77,7 @@ public final class PreviewView extends View {
 
     @TargetApi(33)
     private static final class UpscaleShader {
-        // Keep texel centers fixed and narrow the blend around each midpoint.
-        // This keeps edges sharper using one bilinear texture lookup per pixel.
+        // Sharpen local luminance while keeping color shifts and halos bounded.
         private final RuntimeShader shader = new RuntimeShader("""
                 uniform shader video;
                 uniform float stretch;
@@ -86,7 +85,15 @@ public final class PreviewView extends View {
                 half4 main(float2 pixel) {
                     float2 texel = pixel - 0.5;
                     float2 blend = clamp((fract(texel) - 0.5) * stretch + 0.5, 0.0, 1.0);
-                    return video.eval(floor(texel) + 0.5 + blend);
+                    float2 at = floor(texel) + 0.5 + blend;
+                    half4 center = video.eval(at);
+                    half3 neighbors = (video.eval(at + float2(1.25, 0.0)).rgb
+                        + video.eval(at - float2(1.25, 0.0)).rgb
+                        + video.eval(at + float2(0.0, 1.25)).rgb
+                        + video.eval(at - float2(0.0, 1.25)).rgb) * 0.25;
+                    half detail = dot(center.rgb - neighbors, half3(0.2126, 0.7152, 0.0722));
+                    half adjustment = clamp(detail * 1.25, -0.22, 0.22);
+                    return half4(clamp(center.rgb + adjustment, 0.0, 1.0), center.a);
                 }
                 """);
 

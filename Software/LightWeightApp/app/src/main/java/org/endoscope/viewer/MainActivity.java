@@ -27,6 +27,7 @@ import android.util.Size;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.PopupMenu;
 import android.widget.TextView;
@@ -42,9 +43,11 @@ public final class MainActivity extends Activity {
     private static final long MAX_RETRY_MS = 8_000;
     private static final int WIFI_PERMISSION_REQUEST = 1;
     private static final int SCAN_PERMISSION_REQUEST = 2;
+    private static final int CAPTURE_PERMISSION_REQUEST = 3;
     private static final int WIFI_REQUEST_TIMEOUT_MS = 30_000;
     private static final String VERTICAL_MIRROR = "vertical_mirror";
     private static final String UPSCALE_PREVIEW = "upscale_preview";
+    private static final String CAMERA_BUTTON_VIDEO = "camera_button_video";
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Network> cameraNetworks = new LinkedHashSet<>();
@@ -58,13 +61,20 @@ public final class MainActivity extends Activity {
     private AlertDialog networkPicker;
     private boolean mirrorVertical;
     private boolean upscalePreview;
+    private boolean cameraButtonVideo;
     private boolean started;
     private boolean manualWifi;
     private boolean savedRequest;
     private boolean savedRequestFailed;
     private boolean wifiPermissionPending;
+    private boolean capturePermissionPending;
     private Network cameraNetwork;
     private Wf150Stream stream;
+    private Wf150Buttons cameraButtons;
+    private CameraCapture capture;
+    private Bitmap latestFrame;
+    private Button photoButton;
+    private Button videoButton;
     private boolean preferTcp;
     private boolean receivedFrame;
     private long retryDelayMs = 1_000;
@@ -92,9 +102,19 @@ public final class MainActivity extends Activity {
         }
         preview = findViewById(R.id.preview);
         status = findViewById(R.id.status);
+        photoButton = findViewById(R.id.take_photo);
+        videoButton = findViewById(R.id.record_video);
+        capture = new CameraCapture(this, this::updateCaptureButtons, message -> {
+            if (started && !isDestroyed()) {
+                Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+            }
+        });
+        photoButton.setOnClickListener(view -> takePhoto());
+        videoButton.setOnClickListener(view -> toggleVideo());
         viewerSettings = getPreferences(MODE_PRIVATE);
         mirrorVertical = viewerSettings.getBoolean(VERTICAL_MIRROR, false);
         upscalePreview = viewerSettings.getBoolean(UPSCALE_PREVIEW, false);
+        cameraButtonVideo = viewerSettings.getBoolean(CAMERA_BUTTON_VIDEO, false);
         applyMirroring();
         applyUpscaling();
         if (Build.VERSION.SDK_INT < 33) {
@@ -187,6 +207,11 @@ public final class MainActivity extends Activity {
                 showScanMessage(R.string.location_permission_missing, R.string.wifi_settings,
                         this::openWifiSettings);
             }
+        } else if (requestCode == CAPTURE_PERMISSION_REQUEST) {
+            capturePermissionPending = false;
+            boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            Toast.makeText(this, granted ? R.string.capture_permission_granted
+                    : R.string.capture_permission_required, Toast.LENGTH_LONG).show();
         }
     }
 
@@ -342,6 +367,7 @@ public final class MainActivity extends Activity {
         menu.inflate(R.menu.viewer_settings);
         menu.getMenu().findItem(R.id.mirror_vertical).setChecked(mirrorVertical);
         menu.getMenu().findItem(R.id.upscale_preview).setChecked(upscalePreview);
+        menu.getMenu().findItem(R.id.camera_button_video).setChecked(cameraButtonVideo);
         menu.getMenu().findItem(R.id.forget_device).setVisible(!savedCamera.ssid().isEmpty());
         menu.setOnMenuItemClickListener(item -> {
             int action = item.getItemId();
@@ -353,6 +379,9 @@ public final class MainActivity extends Activity {
                 upscalePreview = !upscalePreview;
                 viewerSettings.edit().putBoolean(UPSCALE_PREVIEW, upscalePreview).apply();
                 applyUpscaling();
+            } else if (action == R.id.camera_button_video) {
+                cameraButtonVideo = !cameraButtonVideo;
+                viewerSettings.edit().putBoolean(CAMERA_BUTTON_VIDEO, cameraButtonVideo).apply();
             } else if (action == R.id.reconnect) {
                 if (cameraNetwork != null) {
                     restart();
@@ -388,6 +417,48 @@ public final class MainActivity extends Activity {
                     ? new Size(preview.getWidth(), preview.getHeight()) : null;
             stream.setSoftwareUpscaleSize(targetSize);
         }
+    }
+
+    private boolean canSaveCapture() {
+        if (Build.VERSION.SDK_INT >= 29 || checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED) {
+            return true;
+        }
+        if (!capturePermissionPending) {
+            capturePermissionPending = true;
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, CAPTURE_PERMISSION_REQUEST);
+        }
+        return false;
+    }
+
+    private void takePhoto() {
+        if (started && latestFrame != null && !capture.savingPhoto() && canSaveCapture()) {
+            capture.takePhoto(latestFrame, mirrorVertical);
+        }
+    }
+
+    private void toggleVideo() {
+        if (capture.recording()) {
+            capture.stopVideo();
+        } else if (started && latestFrame != null && !capture.finishing() && canSaveCapture()) {
+            capture.startVideo(latestFrame, mirrorVertical);
+        }
+    }
+
+    private void onCameraButton(int key) {
+        if (key == Wf150Buttons.VIDEO || cameraButtonVideo) {
+            toggleVideo();
+        } else {
+            takePhoto();
+        }
+    }
+
+    private void updateCaptureButtons() {
+        boolean recording = capture.recording();
+        photoButton.setEnabled(latestFrame != null && !capture.savingPhoto());
+        videoButton.setEnabled((latestFrame != null || recording) && !capture.finishing());
+        videoButton.setText(recording ? R.string.stop_recording
+                : capture.finishing() ? R.string.saving_video : R.string.record_video);
     }
 
     private void openWifiSettings() {
@@ -490,12 +561,17 @@ public final class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         stream = new Wf150Stream(cameraNetwork, main, new Wf150Stream.Listener() {
             @Override
-            public void onFrame(Wf150Stream source, Bitmap frame) {
+            public void onFrame(Wf150Stream source, Bitmap frame, Bitmap previewFrame) {
                 if (stream == source) {
-                    preview.setFrame(frame);
+                    latestFrame = frame;
+                    preview.setFrame(previewFrame);
+                    capture.offerFrame(frame, mirrorVertical);
                     if (!receivedFrame) {
                         status.setText(R.string.live);
                         receivedFrame = true;
+                        updateCaptureButtons();
+                        cameraButtons = new Wf150Buttons(cameraNetwork, main, MainActivity.this::onCameraButton);
+                        cameraButtons.start();
                     }
                     retryDelayMs = 1_000;
                 }
@@ -520,11 +596,18 @@ public final class MainActivity extends Activity {
 
     private void stopStream() {
         main.removeCallbacks(retry);
+        if (cameraButtons != null) {
+            cameraButtons.close();
+            cameraButtons = null;
+        }
         if (stream != null) {
             stream.close();
             stream = null;
         }
         preview.setFrame(null);
+        latestFrame = null;
+        capture.stopVideo();
+        updateCaptureButtons();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 }

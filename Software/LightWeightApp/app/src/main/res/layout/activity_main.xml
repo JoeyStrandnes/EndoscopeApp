@@ -68,4 +68,32 @@
         android:layout_weight="1"
         android:background="#080C0E"
         android:contentDescription="@string/preview" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="4dp">
+
+        <Button
+            android:id="@+id/take_photo"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:enabled="false"
+            android:text="@string/take_photo"
+            android:textAllCaps="false" />
+
+        <Button
+            android:id="@+id/record_video"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:enabled="false"
+            android:text="@string/record_video"
+            android:textAllCaps="false" />
+    </LinearLayout>
 </LinearLayout>
