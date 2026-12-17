@@ -7,13 +7,29 @@ A lightweight Android viewer for the WF150 Wi-Fi endoscope. It provides live pre
 1. Open [Software/LightWeightApp](Software/LightWeightApp) in Android Studio. Use JDK 17 and install Android SDK Platform 35 if prompted.
 2. Select your Android phone (Android 8.0 or later) and run the `app` configuration.
 3. Power on the camera and open **WF150 Endoscope**. On Android 10 or later, tap the circular **+**, allow Android’s precise location permission for the Wi-Fi scan, and select your sensor’s network (for example, `Wifi Cam_733d5c`). For a WPA2-protected camera, enter its Wi-Fi password. Approve the connection prompt if Android shows one.
-4. On subsequent launches the app looks for the saved network. Rotate the phone to resize the live preview while keeping the camera connection. Use **Take photo** or **Record video** below the preview. The app saves JPEG photos and silent MP4 recordings to **DCIM/WF150**.
+4. On subsequent launches the app looks for the saved network. The preview shows a spinner while the app connects or retries. Rotate the phone to resize the live preview while keeping the camera connection. Use **Take photo** or **Record video** below the preview. By default, the app saves JPEG photos and silent MP4 recordings to **DCIM/WF150**.
 
 **⋮ → Enhance preview** sharpens visible edges, including at the camera’s native display size. It uses a noise threshold and limits brightness changes at edges to reduce halos. The setting is off by default and affects the live view. Captures use the source frames and follow the vertical mirroring setting.
 
 Press the physical **Photo** button once for a photo, or twice within about half a second to start or stop recording. A single press waits briefly for a possible second tap and saves the frame from the first press. **⋮ → Double-press to record** is on by default. Turn it off for immediate photos on each press. Android 8 and 9 require storage permission for the first capture.
 
 On Android 8 and 9, or to connect manually on a newer phone, choose **⋮ → Wi-Fi settings** and join the camera network there. If Android asks whether to stay connected without internet, choose to stay connected. Return to the app for live preview.
+
+## Capture settings
+
+Open **⋮ → Capture settings** to configure both in-app and physical-button captures.
+
+| Option | Behavior |
+| --- | --- |
+| Save folder | Choose a writable folder in Android’s folder picker for both photos and videos. **Use default folder** restores **DCIM/WF150**. |
+| Project overlay | Enter a project name or other text to print on photos and videos. Clear it to remove the overlay. |
+| Photo timestamp | Print the local capture time on photos. Off by default. |
+| Photo GPS | Save the phone's precise GPS coordinates in JPEG EXIF metadata when a recent fix is available. Off by default. The app listens for GPS while open when enabled. |
+| Video microphone | Record mono AAC audio from the phone’s microphone alongside the video. Off by default. |
+
+The battery icon appears next to **WF150** during live preview. **⋮ → Camera information** shows the incoming frame dimensions, the resolution modes the camera reports, and battery voltage or charging status when available. Photos keep the incoming frame dimensions.
+
+## Build
 
 To build a debug APK from PowerShell, run these commands from the repository root.
 
@@ -27,21 +43,20 @@ The APK is written to `Software/LightWeightApp/app/build/outputs/apk/debug/app-d
 ## In progress
 
 - [ ] Validate the WF200, WF80D, and other Wi-Fi models on hardware before listing them as supported. The WF150 is currently the verified model.
-- [ ] Read the live WF150 resolution list and test whether selecting a higher mode increases detail. The vendor app enlarges 1280 × 720 photos to 1920 × 1080 before saving. See the [WF150 resolution notes](Documentation/WF150.md#capture-resolution).
+- [ ] Confirm the battery readings and reported resolution modes on physical WF150 hardware. Compare detail across source modes before adding mode selection. The vendor app enlarges 1280 × 720 photos to 1920 × 1080 before saving. See the [WF150 resolution notes](Documentation/WF150.md#capture-resolution).
+- [ ] Evaluate on-device transcription of recorded audio notes. Android 13 added recorded-audio input to its speech API, with support dependent on the installed recognizer. Android keyboard dictation can enter project text when supported by the keyboard. [Android speech input reference](https://developer.android.com/reference/android/speech/RecognizerIntent#EXTRA_AUDIO_SOURCE).
 
-## Planned after button recording
+## Roadmap delivered in 0.6.0
 
 | Area | Feature |
 | --- | --- |
-| Viewer | Redesign the full app with the marine-blue palette used by the other projects, and generate an original app logo and launcher icon. |
-| Viewer | Show a circular loading indicator while connecting or reconnecting. |
-| Device | Read battery status from the WF150 and show a small battery icon next to its name. |
-| Photos | Add optional GPS coordinates in JPEG metadata using the phone's location at capture. Keep geotagging off by default. |
-| Storage | Let the user choose where photos and videos are saved. |
-| Overlays | Add optional editable text, such as a project name, as a watermark or overlay. |
-| Photos | Add an optional visible capture timestamp on saved photos. |
-| Video | Add optional microphone audio for spoken notes during recording. |
-| Audio notes | Explore dictation or transcription as a separate option. |
+| Viewer | Marine-blue interface and an original endoscope launcher mark. |
+| Viewer | Circular connection and reconnect indicator. |
+| Device | Battery status icon and camera information panel. |
+| Photos | Opt-in phone GPS in EXIF and optional visible capture timestamp. |
+| Storage | User-selectable photo and video output folder. |
+| Overlays | Optional project text on saved photos and videos. |
+| Video | Optional microphone audio for spoken notes. |
 
 ## Publish a GitHub release
 
@@ -56,7 +71,7 @@ The [Publish Android release workflow](.github/workflows/android-release.yml) bu
    | `ANDROID_RELEASE_KEY_ALIAS` | Signing key alias |
    | `ANDROID_RELEASE_KEY_PASSWORD` | Signing key password |
 
-2. Push the workflow to the default branch. Create and push a tag matching the app's `versionName`, for example `v0.5.2`, on the commit to release.
+2. Push the workflow to the default branch. Create and push a tag matching the app's `versionName`, for example `v0.6.0`, on the commit to release.
 3. Go to **Actions → Publish Android release → Run workflow**, enter the tag, and leave **Publish** cleared to review the draft in Releases. Enable it to publish as soon as the workflow uploads both assets.
 
 Android requires the same signing certificate for in-place updates. A release signed with the release key cannot upgrade a differently signed debug APK.

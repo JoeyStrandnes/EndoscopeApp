@@ -1,4 +1,6 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/capture_settings" android:title="@string/capture_settings" />
+    <item android:id="@+id/camera_info" android:title="@string/camera_info" />
     <item
         android:id="@+id/mirror_vertical"
         android:checkable="true"

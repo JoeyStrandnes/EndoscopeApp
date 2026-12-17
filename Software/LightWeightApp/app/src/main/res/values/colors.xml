@@ -1,0 +1,12 @@
+<resources>
+    <color name="marine_background">#0B1B2C</color>
+    <color name="marine_panel">#10283F</color>
+    <color name="marine_border">#27445C</color>
+    <color name="preview_background">#060E17</color>
+    <color name="text_primary">#EFF7FF</color>
+    <color name="text_secondary">#A5BDD1</color>
+    <color name="aqua">#5ADBCB</color>
+    <color name="sky_blue">#72C7F4</color>
+    <color name="recording_red">#FFB2B7</color>
+    <color name="recording_panel">#482538</color>
+</resources>

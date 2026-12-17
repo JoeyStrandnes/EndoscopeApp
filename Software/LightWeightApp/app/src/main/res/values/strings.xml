@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">WF150 Endoscope</string>
+    <string name="device_name" translatable="false">WF150</string>
     <string name="preview">Endoscope live preview</string>
     <string name="waiting_wifi">Waiting for the camera’s Wi-Fi</string>
     <string name="connecting">Connecting to the WF150…</string>
@@ -16,10 +17,11 @@
     <string name="record_video">Record video</string>
     <string name="stop_recording">Stop recording</string>
     <string name="saving_video">Saving video…</string>
-    <string name="photo_saved">Photo saved to DCIM/WF150.</string>
+    <string name="photo_saved">Photo saved.</string>
+    <string name="photo_saved_without_location">Photo saved without a recent GPS fix.</string>
     <string name="photo_failed">Couldn’t save the photo.</string>
-    <string name="video_saved">Video saved to DCIM/WF150.</string>
-    <string name="video_failed">Couldn’t save the video. Try a longer recording.</string>
+    <string name="video_saved">Video saved.</string>
+    <string name="video_failed">Couldn’t save the video.</string>
     <string name="capture_permission_required">Allow storage access to save photos and videos.</string>
     <string name="capture_permission_granted">Storage access granted. Press capture again.</string>
     <string name="choose_network">Choose the sensor’s Wi-Fi</string>
@@ -41,4 +43,28 @@
     <string name="device_unavailable">Couldn’t join %1$s. Turn on the camera and tap Reconnect, or use Wi-Fi settings.</string>
     <string name="wifi_permission_required">Wi-Fi permission is needed for startup connection. Tap Reconnect or use Wi-Fi settings.</string>
     <string name="device_missing_route">%1$s joined, but it has no route to the WF150 stream.</string>
+    <string name="capture_settings">Capture settings</string>
+    <string name="project_overlay">Project text on photos and videos</string>
+    <string name="photo_timestamp">Show timestamp on photos</string>
+    <string name="photo_geotag">Save phone GPS in photo metadata</string>
+    <string name="microphone_audio">Include phone microphone in video</string>
+    <string name="save_folder">Save folder</string>
+    <string name="default_folder" translatable="false">DCIM/WF150</string>
+    <string name="choose_folder">Choose folder</string>
+    <string name="reset_folder">Use default folder</string>
+    <string name="folder_unavailable">Couldn’t access that folder. Choose a writable folder.</string>
+    <string name="folder_capture_busy">Wait until the current capture is saved to change folders.</string>
+    <string name="geotag_permission_required">Photo geotagging needs precise location permission.</string>
+    <string name="audio_permission_required">Microphone permission is needed for audio in videos.</string>
+    <string name="save">Save</string>
+    <string name="camera_info">Camera information</string>
+    <string name="battery_level">Camera battery %1$d mV</string>
+    <string name="battery_charging">Camera battery charging (%1$d mV)</string>
+    <string name="battery_unavailable">Camera battery unavailable</string>
+    <string name="frame_size">%1$d × %2$d</string>
+    <string name="camera_info_details">Incoming stream: %1$s\nReported modes: %2$s\n%3$s</string>
+    <string name="camera_info_waiting">Waiting for the camera</string>
+    <string name="camera_modes_unavailable">Unavailable</string>
+    <string name="camera_modes_pending">Checking…</string>
+    <string name="camera_modes_separator">", "</string>
 </resources>

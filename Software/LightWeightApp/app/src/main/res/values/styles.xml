@@ -1,8 +1,11 @@
 <resources>
     <style name="EndoscopeTheme" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#14201F</item>
-        <item name="android:colorAccent">#A6E5CF</item>
-        <item name="android:statusBarColor">#14201F</item>
-        <item name="android:navigationBarColor">#080C0E</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowBackground">@color/marine_background</item>
+        <item name="android:colorBackground">@color/marine_background</item>
+        <item name="android:colorAccent">@color/aqua</item>
+        <item name="android:statusBarColor">@color/marine_background</item>
+        <item name="android:navigationBarColor">@color/marine_background</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>

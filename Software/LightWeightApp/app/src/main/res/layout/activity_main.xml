@@ -9,26 +9,47 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:minHeight="76dp"
-        android:paddingStart="20dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="10dp">
+        android:minHeight="72dp"
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="8dp">
+
+        <ImageView
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="12dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/wf150_logo" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="12dp"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <TextView
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:text="@string/app_name"
-                android:textColor="#F4F7F6"
-                android:textSize="20sp" />
+                android:gravity="center_vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/device_name"
+                    android:textColor="@color/text_primary"
+                    android:textSize="21sp" />
+
+                <org.endoscope.viewer.BatteryView
+                    android:id="@+id/battery"
+                    android:layout_width="24dp"
+                    android:layout_height="18dp"
+                    android:layout_marginStart="8dp"
+                    android:contentDescription="@string/battery_unavailable"
+                    android:visibility="gone" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/status"
@@ -37,19 +58,19 @@
                 android:layout_marginTop="2dp"
                 android:accessibilityLiveRegion="polite"
                 android:text="@string/waiting_wifi"
-                android:textColor="#B6C7C4"
-                android:textSize="14sp" />
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
         </LinearLayout>
 
         <ImageButton
             android:id="@+id/add_sensor"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:layout_marginEnd="4dp"
             android:background="@drawable/add_sensor_background"
             android:contentDescription="@string/add_device"
             android:scaleType="center"
-            android:src="@drawable/ic_add_sensor" />
+            android:src="@drawable/ic_add_sensor"
+            android:tint="@color/marine_background" />
 
         <ImageButton
             android:id="@+id/settings"
@@ -58,42 +79,85 @@
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/settings"
             android:scaleType="center"
-            android:src="@drawable/ic_overflow" />
+            android:src="@drawable/ic_overflow"
+            android:tint="@color/text_primary" />
     </LinearLayout>
 
-    <org.endoscope.viewer.PreviewView
-        android:id="@+id/preview"
+    <FrameLayout
+        android:id="@+id/preview_panel"
         android:layout_width="match_parent"
         android:layout_height="0dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
         android:layout_weight="1"
-        android:background="#080C0E"
-        android:contentDescription="@string/preview" />
+        android:background="@drawable/preview_panel"
+        android:padding="1dp">
+
+        <org.endoscope.viewer.PreviewView
+            android:id="@+id/preview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/preview" />
+
+        <ProgressBar
+            android:id="@+id/connection_progress"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:indeterminate="true"
+            android:indeterminateTint="@color/aqua"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="4dp">
+        android:paddingStart="12dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="10dp">
 
         <Button
             android:id="@+id/take_photo"
-            style="?android:attr/borderlessButtonStyle"
+            style="?android:attr/buttonBarButtonStyle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
+            android:background="@drawable/capture_action_background"
+            android:drawableStart="@drawable/ic_capture_photo"
+            android:drawablePadding="6dp"
             android:enabled="false"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:minHeight="52dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:stateListAnimator="@null"
             android:text="@string/take_photo"
-            android:textAllCaps="false" />
+            android:textAllCaps="false"
+            android:textColor="@color/capture_action_text" />
 
         <Button
             android:id="@+id/record_video"
-            style="?android:attr/borderlessButtonStyle"
+            style="?android:attr/buttonBarButtonStyle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:background="@drawable/capture_action_background"
+            android:drawableStart="@drawable/ic_capture_record"
+            android:drawablePadding="6dp"
             android:enabled="false"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:minHeight="52dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:stateListAnimator="@null"
             android:text="@string/record_video"
-            android:textAllCaps="false" />
+            android:textAllCaps="false"
+            android:textColor="@color/capture_action_text" />
     </LinearLayout>
 </LinearLayout>

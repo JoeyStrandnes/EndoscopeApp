@@ -10,9 +10,11 @@ import android.os.Build;
 import android.os.Environment;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
+import android.provider.DocumentsContract;
 import android.util.Log;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -25,13 +27,25 @@ final class CaptureFile {
     private final String mime;
     private final Uri uri;
     private final File file;
+    private final Uri folder;
+    private final String name;
 
     @SuppressWarnings("deprecation") // Android 8 and 9 use the public DCIM directory.
-    static CaptureFile create(Context context, boolean video) throws IOException {
+    static CaptureFile create(Context context, boolean video, Uri folder, long capturedAt)
+            throws IOException {
         String mime = video ? "video/mp4" : "image/jpeg";
         String extension = video ? ".mp4" : ".jpg";
-        String time = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.ROOT).format(new Date());
+        String time = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.ROOT).format(new Date(capturedAt));
         String name = "WF150_" + time + extension;
+        if (folder != null) {
+            // A DocumentsProvider may return a pipe. Record locally so the MP4 muxer can seek.
+            File stagedVideo = video ? File.createTempFile("wf150_video_", ".mp4", context.getCacheDir()) : null;
+            if (video) {
+                return new CaptureFile(context, mime, null, stagedVideo, folder, name);
+            }
+            Uri document = createDocument(context.getContentResolver(), folder, mime, name);
+            return new CaptureFile(context, mime, document, null, folder, name);
+        }
         if (Build.VERSION.SDK_INT >= 29) {
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
@@ -44,7 +58,7 @@ final class CaptureFile {
             if (uri == null) {
                 throw new IOException("Could not create a gallery entry");
             }
-            return new CaptureFile(context, mime, uri, null);
+            return new CaptureFile(context, mime, uri, null, null, name);
         }
         File directory = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
                 "WF150");
@@ -52,14 +66,16 @@ final class CaptureFile {
             throw new IOException("Could not create the WF150 media directory");
         }
         File file = File.createTempFile("WF150_" + time + "_", extension, directory);
-        return new CaptureFile(context, mime, null, file);
+        return new CaptureFile(context, mime, null, file, null, name);
     }
 
-    private CaptureFile(Context context, String mime, Uri uri, File file) {
+    private CaptureFile(Context context, String mime, Uri uri, File file, Uri folder, String name) {
         this.context = context;
         this.mime = mime;
         this.uri = uri;
         this.file = file;
+        this.folder = folder;
+        this.name = name;
     }
 
     OutputStream openPhoto() throws IOException {
@@ -87,7 +103,11 @@ final class CaptureFile {
     }
 
     void publish() throws IOException {
-        if (uri != null && Build.VERSION.SDK_INT >= 29) {
+        if (folder != null) {
+            if (file != null) {
+                publishToFolder();
+            }
+        } else if (uri != null && Build.VERSION.SDK_INT >= 29) {
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.IS_PENDING, 0);
             ContentResolver resolver = context.getContentResolver();
@@ -101,9 +121,60 @@ final class CaptureFile {
     }
 
     void discard() {
-        if (uri != null) {
+        if (uri != null && folder != null) {
+            removeDocument(context.getContentResolver(), uri);
+        } else if (uri != null) {
             context.getContentResolver().delete(uri, null, null);
-        } else if (file != null && file.exists() && !file.delete()) {
+        }
+        removeFile();
+    }
+
+    private void publishToFolder() throws IOException {
+        ContentResolver resolver = context.getContentResolver();
+        Uri destination = createDocument(resolver, folder, mime, name);
+        try (FileInputStream source = new FileInputStream(file);
+             OutputStream target = resolver.openOutputStream(destination)) {
+            if (target == null) {
+                throw new IOException("Could not open the chosen folder's file");
+            }
+            copy(source, target);
+        } catch (IOException | RuntimeException error) {
+            removeDocument(resolver, destination);
+            throw error;
+        }
+        removeFile();
+    }
+
+    static void copy(FileInputStream source, OutputStream target) throws IOException {
+        byte[] buffer = new byte[64 * 1024];
+        int read;
+        while ((read = source.read(buffer)) != -1) {
+            target.write(buffer, 0, read);
+        }
+    }
+
+    private static Uri createDocument(ContentResolver resolver, Uri folder, String mime, String name)
+            throws IOException {
+        Uri parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder));
+        Uri document = DocumentsContract.createDocument(resolver, parent, mime, name);
+        if (document == null) {
+            throw new IOException("Could not create a file in the chosen folder");
+        }
+        return document;
+    }
+
+    private static void removeDocument(ContentResolver resolver, Uri document) {
+        try {
+            if (!DocumentsContract.deleteDocument(resolver, document)) {
+                Log.w("WF150", "Could not remove incomplete capture");
+            }
+        } catch (IOException | RuntimeException error) {
+            Log.w("WF150", "Could not remove incomplete capture", error);
+        }
+    }
+
+    private void removeFile() {
+        if (file != null && file.exists() && !file.delete()) {
             Log.w("WF150", "Could not remove incomplete capture");
         }
     }
