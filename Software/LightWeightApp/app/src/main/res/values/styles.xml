@@ -4,8 +4,72 @@
         <item name="android:windowBackground">@color/marine_background</item>
         <item name="android:colorBackground">@color/marine_background</item>
         <item name="android:colorAccent">@color/aqua</item>
+        <item name="android:colorControlHighlight">@color/popup_ripple</item>
         <item name="android:statusBarColor">@color/marine_background</item>
         <item name="android:navigationBarColor">@color/marine_background</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:alertDialogTheme">@style/EndoscopeDialog</item>
+        <item name="android:popupMenuStyle">@style/EndoscopePopupMenu</item>
+        <item name="android:textAppearanceLargePopupMenu">@style/PopupMenuText</item>
+    </style>
+
+    <style name="EndoscopeDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_surface</item>
+        <item name="android:backgroundDimAmount">0.60</item>
+        <item name="android:colorBackground">@color/marine_panel</item>
+        <item name="android:colorAccent">@color/aqua</item>
+        <item name="android:colorControlHighlight">@color/popup_ripple</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:textColorHint">@color/text_secondary</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/PopupPrimaryAction</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/PopupSecondaryAction</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/PopupSecondaryAction</item>
+    </style>
+
+    <style name="EndoscopePopupMenu" parent="android:style/Widget.Material.PopupMenu">
+        <item name="android:popupBackground">@drawable/menu_surface</item>
+    </style>
+
+    <style name="PopupMenuText" parent="android:style/TextAppearance.Material.Body1">
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="PopupSecondaryAction" parent="android:style/Widget.Material.Button.Borderless">
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/popup_action_text</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="PopupPrimaryAction" parent="PopupSecondaryAction">
+        <item name="android:background">@drawable/popup_primary_action</item>
+        <item name="android:textColor">@color/marine_background</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="PopupTextField" parent="android:style/Widget.Material.EditText">
+        <item name="android:background">@drawable/popup_field</item>
+        <item name="android:minHeight">50dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textColorHint">@color/text_secondary</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="PopupFieldLabel" parent="android:style/TextAppearance.Material.Body1">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="PopupSwitch" parent="android:style/Widget.Material.CompoundButton.Switch">
+        <item name="android:minHeight">48dp</item>
+        <item name="android:switchPadding">12dp</item>
+        <item name="android:showText">false</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">15sp</item>
     </style>
 </resources>

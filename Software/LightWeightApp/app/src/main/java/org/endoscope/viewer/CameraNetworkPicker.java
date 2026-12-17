@@ -12,7 +12,9 @@ import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -35,28 +37,23 @@ final class CameraNetworkPicker {
 
     @SuppressWarnings("deprecation") // startScan is the foreground Wi-Fi scan API.
     static AlertDialog show(Activity activity, WifiManager wifi, Consumer<NetworkChoice> select) {
-        View content = activity.getLayoutInflater().inflate(R.layout.dialog_network_picker, null);
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        LayoutInflater inflater = LayoutInflater.from(builder.getContext());
+        View content = inflater.inflate(R.layout.dialog_network_picker, null);
         ListView list = content.findViewById(R.id.networks);
-        TextView status = content.findViewById(R.id.scan_status);
-        int screenHeight = activity.getResources().getConfiguration().screenHeightDp;
-        int height = Math.min(280, Math.max(100, screenHeight / 2));
-        list.getLayoutParams().height = Math.round(
-                height * activity.getResources().getDisplayMetrics().density);
-        list.setEmptyView(status);
-        ArrayAdapter<String> rows = new ArrayAdapter<>(activity, android.R.layout.simple_list_item_1);
+        NetworkRows rows = new NetworkRows(inflater);
         list.setAdapter(rows);
-        List<NetworkChoice> choices = new ArrayList<>();
         Handler main = new Handler(Looper.getMainLooper());
-        Runnable finishScan = () -> refresh(activity, wifi, choices, rows, status, false);
+        Runnable finishScan = () -> refresh(wifi, rows, content, false);
 
-        AlertDialog dialog = new AlertDialog.Builder(activity)
+        AlertDialog dialog = builder
                 .setTitle(R.string.choose_network)
                 .setView(content)
                 .setNeutralButton(R.string.scan_again, null)
                 .setNegativeButton(android.R.string.cancel, null)
                 .create();
         list.setOnItemClickListener((parent, view, position, id) -> {
-            NetworkChoice choice = choices.get(position);
+            NetworkChoice choice = rows.getItem(position);
             dialog.dismiss();
             select.accept(choice);
         });
@@ -87,7 +84,7 @@ final class CameraNetworkPicker {
             } catch (SecurityException error) {
                 scanning = false;
             }
-            refresh(activity, wifi, choices, rows, status, scanning);
+            refresh(wifi, rows, content, scanning);
             if (scanning) {
                 main.postDelayed(finishScan, SCAN_TIMEOUT_MS);
             }
@@ -99,15 +96,13 @@ final class CameraNetworkPicker {
     }
 
     @SuppressWarnings("deprecation") // ScanResult.SSID also supports Android 10–12.
-    private static void refresh(Activity activity, WifiManager wifi, List<NetworkChoice> choices,
-                                ArrayAdapter<String> rows, TextView status, boolean scanning) {
+    private static void refresh(WifiManager wifi, NetworkRows rows, View content, boolean scanning) {
         List<ScanResult> results;
         try {
             results = new ArrayList<>(wifi.getScanResults());
         } catch (SecurityException error) {
-            choices.clear();
             rows.clear();
-            status.setText(R.string.location_permission_missing);
+            showResults(content, 0, R.string.location_permission_missing, false);
             return;
         }
         results.sort(Comparator.comparingInt((ScanResult result) -> result.level).reversed());
@@ -122,20 +117,51 @@ final class CameraNetworkPicker {
                         security == Security.WPA2));
             }
         }
-        choices.clear();
-        choices.addAll(strongestBySsid.values());
+        List<NetworkChoice> choices = new ArrayList<>(strongestBySsid.values());
         choices.sort(Comparator.comparing(choice -> !choice.ssid().toLowerCase(Locale.ROOT)
                 .startsWith("wifi cam")));
-        List<String> labels = new ArrayList<>();
-        for (NetworkChoice choice : choices) {
-            labels.add(choice.protectedByWpa2()
-                    ? activity.getString(R.string.secured_network, choice.ssid()) : choice.ssid());
-        }
         rows.setNotifyOnChange(false);
         rows.clear();
-        rows.addAll(labels);
+        rows.addAll(choices);
         rows.notifyDataSetChanged();
-        status.setText(scanning ? R.string.scanning_networks : R.string.empty_networks);
+        showResults(content, choices.size(),
+                scanning ? R.string.scanning_networks : R.string.empty_networks, scanning);
+    }
+
+    private static void showResults(View content, int count, int message, boolean scanning) {
+        ListView list = content.findViewById(R.id.networks);
+        View panel = content.findViewById(R.id.scan_status_panel);
+        View progress = content.findViewById(R.id.scan_progress);
+        TextView status = content.findViewById(R.id.scan_status);
+        int screenHeight = content.getResources().getConfiguration().screenHeightDp;
+        int maxHeight = Math.min(289, Math.max(100, screenHeight / 2));
+        list.getLayoutParams().height = Math.round(Math.min(maxHeight, count * 73)
+                * content.getResources().getDisplayMetrics().density);
+        list.setVisibility(count == 0 ? View.GONE : View.VISIBLE);
+        list.requestLayout();
+        panel.setVisibility(scanning || count == 0 ? View.VISIBLE : View.GONE);
+        progress.setVisibility(scanning ? View.VISIBLE : View.GONE);
+        status.setText(message);
+    }
+
+    private static final class NetworkRows extends ArrayAdapter<NetworkChoice> {
+        private final LayoutInflater inflater;
+
+        NetworkRows(LayoutInflater inflater) {
+            super(inflater.getContext(), R.layout.row_wifi_network);
+            this.inflater = inflater;
+        }
+
+        @Override
+        public View getView(int position, View recycled, ViewGroup parent) {
+            View row = recycled != null ? recycled : inflater.inflate(R.layout.row_wifi_network, parent, false);
+            NetworkChoice choice = getItem(position);
+            TextView name = row.findViewById(R.id.network_name);
+            TextView security = row.findViewById(R.id.network_security);
+            name.setText(choice.ssid());
+            security.setText(choice.protectedByWpa2() ? R.string.network_wpa2 : R.string.network_open);
+            return row;
+        }
     }
 
     private static Security securityType(ScanResult result) {

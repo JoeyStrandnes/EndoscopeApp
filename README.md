@@ -6,8 +6,8 @@ A lightweight Android viewer for the WF150 Wi-Fi endoscope. It provides live pre
 
 1. Open [Software/LightWeightApp](Software/LightWeightApp) in Android Studio. Use JDK 17 and install Android SDK Platform 35 if prompted.
 2. Select your Android phone (Android 8.0 or later) and run the `app` configuration.
-3. Power on the camera and open **WF150 Endoscope**. On Android 10 or later, tap the circular **+**, allow Android’s precise location permission for the Wi-Fi scan, and select your sensor’s network (for example, `Wifi Cam_733d5c`). For a WPA2-protected camera, enter its Wi-Fi password. Approve the connection prompt if Android shows one.
-4. On subsequent launches the app looks for the saved network. The preview shows a spinner while the app connects or retries. Rotate the phone to resize the live preview while keeping the camera connection. Use **Take photo** or **Record video** below the preview. By default, the app saves JPEG photos and silent MP4 recordings to **DCIM/WF150**.
+3. Power on the camera and open **WF150 Endoscope**. On Android 10 or later, tap the circular **+**, allow Android’s precise location permission for the Wi-Fi scan, and select your sensor’s network (for example, `Wifi Cam_733d5c`). The picker lists camera networks first and labels each network as open or WPA2 protected. For a WPA2-protected camera, enter its Wi-Fi password. Approve the connection prompt if Android shows one.
+4. On subsequent launches the app keeps looking for the saved sensor while open, including when you turn the sensor on after opening the app. It can request the camera network while the phone is on another Wi-Fi network. Android manages any network switch and approval prompt. The preview shows a spinner while the app connects or retries. Rotate the phone to resize the live preview while keeping the camera connection. Use **Take photo** or **Record video** below the preview. By default, the app saves JPEG photos and silent MP4 recordings to **DCIM/WF150**.
 
 **⋮ → Enhance preview** sharpens visible edges, including at the camera’s native display size. It uses a noise threshold and limits brightness changes at edges to reduce halos. The setting is off by default and affects the live view. Captures use the source frames and follow the vertical mirroring setting.
 
@@ -24,8 +24,11 @@ Open **⋮ → Capture settings** to configure both in-app and physical-button c
 | Save folder | Choose a writable folder in Android’s folder picker for both photos and videos. **Use default folder** restores **DCIM/WF150**. |
 | Project overlay | Enter a project name or other text to print on photos and videos. Clear it to remove the overlay. |
 | Photo timestamp | Print the local capture time on photos. Off by default. |
-| Photo GPS | Save the phone's precise GPS coordinates in JPEG EXIF metadata when a recent fix is available. Off by default. The app listens for GPS while open when enabled. |
+| Photo location | Save a recent phone location in JPEG EXIF metadata. Off by default. |
+| Video location | Save the phone location at the start of recording in the MP4 metadata. Off by default. |
 | Video microphone | Record mono AAC audio from the phone’s microphone alongside the video. Off by default. |
+
+When either location option is enabled, **Capture settings** shows whether a recent fix is ready. Allow precise location and turn on Android Location. The app checks available phone location providers while open and reports when it saves a capture without a recent fix.
 
 The battery icon appears next to **WF150** during live preview. **⋮ → Camera information** shows the incoming frame dimensions, the resolution modes the camera reports, and battery voltage or charging status when available. Photos keep the incoming frame dimensions.
 
@@ -71,7 +74,7 @@ The [Publish Android release workflow](.github/workflows/android-release.yml) bu
    | `ANDROID_RELEASE_KEY_ALIAS` | Signing key alias |
    | `ANDROID_RELEASE_KEY_PASSWORD` | Signing key password |
 
-2. Push the workflow to the default branch. Create and push a tag matching the app's `versionName`, for example `v0.6.0`, on the commit to release.
+2. Push the workflow to the default branch. Create and push a tag matching the app's `versionName`, for example `v0.6.1`, on the commit to release.
 3. Go to **Actions → Publish Android release → Run workflow**, enter the tag, and leave **Publish** cleared to review the draft in Releases. Enable it to publish as soon as the workflow uploads both assets.
 
 Android requires the same signing certificate for in-place updates. A release signed with the release key cannot upgrade a differently signed debug APK.

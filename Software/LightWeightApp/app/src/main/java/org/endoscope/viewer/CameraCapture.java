@@ -37,7 +37,7 @@ final class CameraCapture {
     record PhotoOptions(boolean mirror, Uri folder, String project, boolean timestamp,
                         boolean geotag, Location location, long capturedAt) {}
 
-    record VideoOptions(Uri folder, String project, boolean audio) {}
+    record VideoOptions(Uri folder, String project, boolean audio, boolean geotag, Location location) {}
 
     private static final String TAG = "WF150";
     private static final int VIDEO_FPS = 20;
@@ -244,13 +244,18 @@ final class CameraCapture {
                 discard(session.output);
             }
         }
-        int message = saved ? R.string.video_saved : R.string.video_failed;
+        int message = R.string.video_failed;
+        if (saved) {
+            message = session.options.geotag() && session.options.location() == null
+                    ? R.string.video_saved_without_location : R.string.video_saved;
+        }
+        int result = message;
         main.post(() -> {
             if (video == session) {
                 video = null;
                 finishing = false;
                 stateChanged.run();
-                notifyResult.accept(message);
+                notifyResult.accept(result);
             }
         });
     }
@@ -313,6 +318,10 @@ final class CameraCapture {
                 recorder.setAudioChannels(1);
                 recorder.setAudioSamplingRate(44_100);
                 recorder.setAudioEncodingBitRate(96_000);
+            }
+            Location location = options.location();
+            if (location != null) {
+                recorder.setLocation((float) location.getLatitude(), (float) location.getLongitude());
             }
             output.prepareVideo(recorder);
             input = recorder.getSurface();

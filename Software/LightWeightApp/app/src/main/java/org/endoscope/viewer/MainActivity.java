@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Insets;
+import android.location.Location;
 import android.location.LocationManager;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
@@ -28,11 +29,13 @@ import android.provider.Settings;
 import android.provider.DocumentsContract;
 import android.text.TextUtils;
 import android.util.Size;
+import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.PopupMenu;
 import android.widget.TextView;
@@ -56,10 +59,13 @@ public final class MainActivity extends Activity {
     private static final int CHOOSE_FOLDER_REQUEST = 6;
     private static final int GEOTAG_AND_AUDIO_PERMISSION_REQUEST = 7;
     private static final int WIFI_REQUEST_TIMEOUT_MS = 30_000;
+    private static final long INITIAL_WIFI_RETRY_MS = 3_000;
+    private static final long MAX_WIFI_RETRY_MS = 15_000;
     private static final String VERTICAL_MIRROR = "vertical_mirror";
     private static final String UPSCALE_PREVIEW = "upscale_preview";
     private static final String DOUBLE_PRESS_RECORDS = "double_press_records";
     private static final String PHOTO_GEOTAG = "photo_geotag";
+    private static final String VIDEO_GEOTAG = "video_geotag";
     private static final String PHOTO_TIMESTAMP = "photo_timestamp";
     private static final String PROJECT_OVERLAY = "project_overlay";
     private static final String CAPTURE_FOLDER = "capture_folder";
@@ -71,7 +77,7 @@ public final class MainActivity extends Activity {
     private final Runnable retry = this::connect;
     private final Runnable pendingCameraPhoto = this::savePendingCameraPhoto;
     private final Runnable releaseWifi = this::stopWifi;
-    private final Runnable rejoin = () -> resetWifi(false);
+    private final Runnable rejoin = this::retrySavedWifi;
     private ConnectivityManager connectivity;
     private ConnectivityManager.NetworkCallback wifiCallback;
     private SavedCamera savedCamera;
@@ -83,7 +89,8 @@ public final class MainActivity extends Activity {
     private boolean started;
     private boolean manualWifi;
     private boolean savedRequest;
-    private boolean savedRequestFailed;
+    private long nextSavedWifiRequest;
+    private long savedWifiRetryDelay = INITIAL_WIFI_RETRY_MS;
     private boolean wifiPermissionPending;
     private boolean capturePermissionPending;
     private Network cameraNetwork;
@@ -93,7 +100,7 @@ public final class MainActivity extends Activity {
     private List<Wf150DeviceInfo.Mode> resolutions;
     private Size streamSize;
     private CameraCapture capture;
-    private PhotoLocation photoLocation;
+    private CaptureLocation captureLocation;
     private AlertDialog captureSettings;
     private AlertDialog cameraInfoDialog;
     private Bitmap latestFrame;
@@ -136,7 +143,7 @@ public final class MainActivity extends Activity {
         batteryIcon = findViewById(R.id.battery);
         photoButton = findViewById(R.id.take_photo);
         videoButton = findViewById(R.id.record_video);
-        photoLocation = new PhotoLocation(this);
+        captureLocation = new CaptureLocation(this, this::updateLocationSummary);
         capture = new CameraCapture(this, this::updateCaptureButtons, message -> {
             releaseUnusedFolderGrants();
             if (started && !isDestroyed()) {
@@ -172,20 +179,23 @@ public final class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         started = true;
-        updatePhotoLocation();
+        updateCaptureLocation();
         releaseUnusedFolderGrants();
         main.removeCallbacks(releaseWifi);
-        if (wifiCallback == null && !savedRequestFailed) {
-            startWifi(false);
-        } else if (cameraNetwork != null) {
+        if (cameraNetwork != null) {
             restart();
+        } else if (nextSavedWifiRequest != 0 && !manualWifi) {
+            resumeSavedWifiRetry();
+        } else if (wifiCallback == null) {
+            startWifi(false);
         }
     }
 
     @Override
     protected void onStop() {
         started = false;
-        photoLocation.stop();
+        captureLocation.stop();
+        main.removeCallbacks(rejoin);
         if (networkPicker != null) {
             networkPicker.dismiss();
             networkPicker = null;
@@ -251,13 +261,11 @@ public final class MainActivity extends Activity {
                     : R.string.capture_permission_required, Toast.LENGTH_LONG).show();
         }
         if (requestCode == GEOTAG_PERMISSION_REQUEST || requestCode == GEOTAG_AND_AUDIO_PERMISSION_REQUEST) {
-            boolean granted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-                    == PackageManager.PERMISSION_GRANTED;
-            viewerSettings.edit().putBoolean(PHOTO_GEOTAG, granted).apply();
-            updatePhotoLocation();
-            if (!granted) {
+            if (!preciseLocationAllowed()) {
+                viewerSettings.edit().putBoolean(PHOTO_GEOTAG, false).putBoolean(VIDEO_GEOTAG, false).apply();
                 showMessage(R.string.geotag_permission_required);
             }
+            updateCaptureLocation();
         }
         if (requestCode == AUDIO_PERMISSION_REQUEST || requestCode == GEOTAG_AND_AUDIO_PERMISSION_REQUEST) {
             boolean granted = microphoneAllowed();
@@ -296,6 +304,7 @@ public final class MainActivity extends Activity {
                 .build();
         connectivity.registerNetworkCallback(wifi, wifiCallback, main);
         showConnection(R.string.waiting_wifi, false);
+        waitForManualCameraRoute();
     }
 
     @TargetApi(29)
@@ -326,11 +335,12 @@ public final class MainActivity extends Activity {
                 if (wifiCallback != this) {
                     return;
                 }
-                main.removeCallbacks(rejoin);
                 boolean reachable = hasCameraRoute(properties);
                 setCameraNetwork(reachable ? network : null);
-                if (!reachable) {
-                    showConnection(R.string.device_missing_route, false, ssid);
+                if (reachable) {
+                    clearSavedWifiRetry();
+                } else if (nextSavedWifiRequest == 0) {
+                    scheduleSavedWifiRetry(R.string.device_missing_route, ssid);
                 }
             }
 
@@ -338,11 +348,7 @@ public final class MainActivity extends Activity {
             public void onLost(Network network) {
                 if (wifiCallback == this) {
                     setCameraNetwork(null);
-                    showConnection(R.string.finding_device, true, ssid);
-                    if (started) {
-                        main.removeCallbacks(rejoin);
-                        main.postDelayed(rejoin, 2_000);
-                    }
+                    scheduleSavedWifiRetry(R.string.finding_device, ssid);
                 }
             }
 
@@ -352,9 +358,7 @@ public final class MainActivity extends Activity {
                     // Android releases a timed-out or rejected request.
                     wifiCallback = null;
                     savedRequest = false;
-                    savedRequestFailed = true;
-                    main.removeCallbacks(rejoin);
-                    showConnection(R.string.device_unavailable, false, ssid);
+                    scheduleSavedWifiRetry(R.string.finding_device_again, ssid);
                 }
             }
         };
@@ -365,7 +369,7 @@ public final class MainActivity extends Activity {
         } catch (SecurityException | IllegalArgumentException error) {
             wifiCallback = null;
             savedRequest = false;
-            savedRequestFailed = true;
+            clearSavedWifiRetry();
             showConnection(R.string.device_unavailable, false, ssid);
         }
     }
@@ -377,10 +381,39 @@ public final class MainActivity extends Activity {
 
     private void resetWifi(boolean requestPermission) {
         stopWifi();
-        savedRequestFailed = false;
+        clearSavedWifiRetry();
         if (started) {
             startWifi(requestPermission);
         }
+    }
+
+    private void scheduleSavedWifiRetry(int message, String ssid) {
+        nextSavedWifiRequest = SystemClock.uptimeMillis() + savedWifiRetryDelay;
+        savedWifiRetryDelay = Math.min(MAX_WIFI_RETRY_MS, savedWifiRetryDelay * 2);
+        showConnection(message, true, ssid);
+        if (started) {
+            resumeSavedWifiRetry();
+        }
+    }
+
+    private void resumeSavedWifiRetry() {
+        main.removeCallbacks(rejoin);
+        main.postAtTime(rejoin, nextSavedWifiRequest);
+    }
+
+    private void retrySavedWifi() {
+        if (started && cameraNetwork == null) {
+            manualWifi = false;
+            stopWifi();
+            nextSavedWifiRequest = 0;
+            startWifi(false);
+        }
+    }
+
+    private void clearSavedWifiRetry() {
+        main.removeCallbacks(rejoin);
+        nextSavedWifiRequest = 0;
+        savedWifiRetryDelay = INITIAL_WIFI_RETRY_MS;
     }
 
     private void stopWifi() {
@@ -390,7 +423,11 @@ public final class MainActivity extends Activity {
         wifiCallback = null;
         savedRequest = false;
         if (callback != null) {
-            connectivity.unregisterNetworkCallback(callback);
+            try {
+                connectivity.unregisterNetworkCallback(callback);
+            } catch (IllegalArgumentException ignored) {
+                // Android may have released a timed-out request before delivering onUnavailable.
+            }
         }
         cameraNetworks.clear();
         cameraNetwork = null;
@@ -403,6 +440,15 @@ public final class MainActivity extends Activity {
         }
         Network selected = cameraNetworks.isEmpty() ? null : cameraNetworks.iterator().next();
         setCameraNetwork(selected);
+        waitForManualCameraRoute();
+    }
+
+    private void waitForManualCameraRoute() {
+        if (started && manualWifi && cameraNetwork == null && Build.VERSION.SDK_INT >= 29
+                && !savedCamera.ssid().isEmpty() && !main.hasCallbacks(rejoin)) {
+            // Give a manually joined camera time to acquire its route, then resume automatic joining.
+            main.postDelayed(rejoin, INITIAL_WIFI_RETRY_MS);
+        }
     }
 
     private void setCameraNetwork(Network selected) {
@@ -416,8 +462,11 @@ public final class MainActivity extends Activity {
     }
 
     private void showSettings(View anchor) {
-        PopupMenu menu = new PopupMenu(this, anchor);
+        PopupMenu menu = new PopupMenu(this, anchor, Gravity.END);
         menu.inflate(R.menu.viewer_settings);
+        if (Build.VERSION.SDK_INT >= 28) {
+            menu.getMenu().setGroupDividerEnabled(true);
+        }
         menu.getMenu().findItem(R.id.mirror_vertical).setChecked(mirrorVertical);
         menu.getMenu().findItem(R.id.upscale_preview).setChecked(upscalePreview);
         menu.getMenu().findItem(R.id.double_press_records).setChecked(doublePressRecords);
@@ -444,6 +493,7 @@ public final class MainActivity extends Activity {
                 if (cameraNetwork != null) {
                     restart();
                 } else {
+                    manualWifi = false;
                     resetWifi(true);
                 }
             } else if (action == R.id.wifi_settings) {
@@ -461,14 +511,20 @@ public final class MainActivity extends Activity {
     }
 
     private void showCaptureSettings() {
-        View settings = getLayoutInflater().inflate(R.layout.dialog_capture_settings, null);
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        View settings = LayoutInflater.from(builder.getContext())
+                .inflate(R.layout.dialog_capture_settings, null);
         EditText project = settings.findViewById(R.id.project_overlay);
         project.setText(viewerSettings.getString(PROJECT_OVERLAY, ""));
-        CheckBox timestamp = settings.findViewById(R.id.photo_timestamp);
+        CompoundButton timestamp = settings.findViewById(R.id.photo_timestamp);
         timestamp.setChecked(viewerSettings.getBoolean(PHOTO_TIMESTAMP, false));
-        CheckBox geotag = settings.findViewById(R.id.photo_geotag);
-        geotag.setChecked(viewerSettings.getBoolean(PHOTO_GEOTAG, false));
-        CheckBox audio = settings.findViewById(R.id.microphone_audio);
+        CompoundButton photoGeotag = settings.findViewById(R.id.photo_geotag);
+        photoGeotag.setChecked(viewerSettings.getBoolean(PHOTO_GEOTAG, false));
+        CompoundButton videoGeotag = settings.findViewById(R.id.video_geotag);
+        videoGeotag.setChecked(viewerSettings.getBoolean(VIDEO_GEOTAG, false));
+        photoGeotag.setOnCheckedChangeListener((button, checked) -> updateLocationSummary());
+        videoGeotag.setOnCheckedChangeListener((button, checked) -> updateLocationSummary());
+        CompoundButton audio = settings.findViewById(R.id.microphone_audio);
         audio.setChecked(viewerSettings.getBoolean(MICROPHONE_AUDIO, false));
         settings.findViewById(R.id.choose_folder).setOnClickListener(view -> chooseFolder());
         settings.findViewById(R.id.reset_folder).setOnClickListener(view -> {
@@ -478,20 +534,21 @@ public final class MainActivity extends Activity {
                 changeFolder(null);
             }
         });
-        captureSettings = new AlertDialog.Builder(this)
+        captureSettings = builder
                 .setTitle(R.string.capture_settings)
                 .setView(settings)
                 .setPositiveButton(R.string.save, (dialog, which) -> {
-                    boolean requestLocation = geotag.isChecked() && checkSelfPermission(
-                            Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED;
+                    boolean requestLocation = (photoGeotag.isChecked() || videoGeotag.isChecked())
+                            && !preciseLocationAllowed();
                     boolean requestAudio = audio.isChecked() && !microphoneAllowed();
                     viewerSettings.edit()
                             .putString(PROJECT_OVERLAY, project.getText().toString().trim())
                             .putBoolean(PHOTO_TIMESTAMP, timestamp.isChecked())
-                            .putBoolean(PHOTO_GEOTAG, geotag.isChecked() && !requestLocation)
+                            .putBoolean(PHOTO_GEOTAG, photoGeotag.isChecked())
+                            .putBoolean(VIDEO_GEOTAG, videoGeotag.isChecked())
                             .putBoolean(MICROPHONE_AUDIO, audio.isChecked() && !requestAudio)
                             .apply();
-                    updatePhotoLocation();
+                    updateCaptureLocation();
                     if (requestLocation && requestAudio) {
                         requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
                                 Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.RECORD_AUDIO},
@@ -508,6 +565,7 @@ public final class MainActivity extends Activity {
         captureSettings.setOnDismissListener(dialog -> captureSettings = null);
         captureSettings.show();
         updateFolderSummary();
+        updateLocationSummary();
     }
 
     @SuppressWarnings("deprecation") // Activity result callbacks are part of the platform Activity.
@@ -599,13 +657,53 @@ public final class MainActivity extends Activity {
         return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void updatePhotoLocation() {
-        if (started && viewerSettings.getBoolean(PHOTO_GEOTAG, false)
-                && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            photoLocation.start();
+    private boolean preciseLocationAllowed() {
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean geotaggingEnabled() {
+        return viewerSettings.getBoolean(PHOTO_GEOTAG, false) || viewerSettings.getBoolean(VIDEO_GEOTAG, false);
+    }
+
+    private void updateCaptureLocation() {
+        if (started && geotaggingEnabled() && preciseLocationAllowed()) {
+            captureLocation.start();
         } else {
-            photoLocation.stop();
+            captureLocation.stop();
         }
+        updateLocationSummary();
+    }
+
+    private void updateLocationSummary() {
+        if (captureSettings == null) {
+            return;
+        }
+        TextView summary = captureSettings.findViewById(R.id.capture_location_summary);
+        CompoundButton photo = captureSettings.findViewById(R.id.photo_geotag);
+        CompoundButton video = captureSettings.findViewById(R.id.video_geotag);
+        boolean selected = photo.isChecked() || video.isChecked();
+        summary.setVisibility(selected ? View.VISIBLE : View.GONE);
+        if (!selected) {
+            return;
+        }
+        if (!captureLocation.enabled()) {
+            summary.setText(R.string.capture_location_disabled);
+        } else if (!geotaggingEnabled() || !preciseLocationAllowed()) {
+            summary.setText(R.string.capture_location_save);
+        } else {
+            Location fix = captureLocation.snapshot();
+            if (fix == null) {
+                summary.setText(R.string.capture_location_waiting);
+            } else if (fix.hasAccuracy()) {
+                summary.setText(getString(R.string.capture_location_accuracy, Math.round(fix.getAccuracy())));
+            } else {
+                summary.setText(R.string.capture_location_ready);
+            }
+        }
+    }
+
+    private Location locationForCapture(boolean geotag) {
+        return geotag && preciseLocationAllowed() ? captureLocation.snapshot() : null;
     }
 
     private void showMessage(int message) {
@@ -621,20 +719,18 @@ public final class MainActivity extends Activity {
     private void showCameraInfo() {
         cameraInfoDialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.camera_info)
-                .setMessage(cameraInformation())
+                .setView(R.layout.dialog_camera_info)
                 .setPositiveButton(android.R.string.ok, null)
                 .create();
         cameraInfoDialog.setOnDismissListener(dialog -> cameraInfoDialog = null);
         cameraInfoDialog.show();
+        updateCameraInfo();
     }
 
     private void updateCameraInfo() {
-        if (cameraInfoDialog != null) {
-            cameraInfoDialog.setMessage(cameraInformation());
+        if (cameraInfoDialog == null) {
+            return;
         }
-    }
-
-    private String cameraInformation() {
         String current = streamSize == null ? getString(R.string.camera_info_waiting)
                 : getString(R.string.frame_size, streamSize.getWidth(), streamSize.getHeight());
         String modes = getString(deviceInfo != null && resolutions == null
@@ -646,7 +742,12 @@ public final class MainActivity extends Activity {
             }
             modes = TextUtils.join(getString(R.string.camera_modes_separator), sizes);
         }
-        return getString(R.string.camera_info_details, current, modes, batteryIcon.getContentDescription());
+        TextView streamValue = cameraInfoDialog.findViewById(R.id.current_frame_size);
+        TextView modesValue = cameraInfoDialog.findViewById(R.id.current_modes);
+        TextView batteryValue = cameraInfoDialog.findViewById(R.id.current_battery);
+        streamValue.setText(current);
+        modesValue.setText(modes);
+        batteryValue.setText(batteryIcon.getContentDescription());
     }
 
     private void applyMirroring() {
@@ -689,8 +790,7 @@ public final class MainActivity extends Activity {
         return new CameraCapture.PhotoOptions(mirrorVertical, captureFolder(),
                 viewerSettings.getString(PROJECT_OVERLAY, ""),
                 viewerSettings.getBoolean(PHOTO_TIMESTAMP, false), geotag,
-                geotag && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                        ? photoLocation.snapshot() : null, System.currentTimeMillis());
+                locationForCapture(geotag), System.currentTimeMillis());
     }
 
     private void takePhoto(Bitmap frame, CameraCapture.PhotoOptions options) {
@@ -712,8 +812,10 @@ public final class MainActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_PERMISSION_REQUEST);
                 return;
             }
+            boolean geotag = viewerSettings.getBoolean(VIDEO_GEOTAG, false);
             capture.startVideo(latestFrame, mirrorVertical, new CameraCapture.VideoOptions(
-                    folder, viewerSettings.getString(PROJECT_OVERLAY, ""), audio));
+                    folder, viewerSettings.getString(PROJECT_OVERLAY, ""), audio,
+                    geotag, locationForCapture(geotag)));
         }
     }
 
@@ -819,9 +921,10 @@ public final class MainActivity extends Activity {
             savePickedNetwork(choice, "");
             return;
         }
-        View fields = getLayoutInflater().inflate(R.layout.dialog_saved_camera, null);
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        View fields = LayoutInflater.from(builder.getContext()).inflate(R.layout.dialog_saved_camera, null);
         EditText password = fields.findViewById(R.id.camera_password);
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = builder
                 .setTitle(choice.ssid())
                 .setView(fields)
                 .setPositiveButton(R.string.save_device, null)

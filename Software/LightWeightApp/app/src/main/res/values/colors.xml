@@ -9,4 +9,7 @@
     <color name="sky_blue">#72C7F4</color>
     <color name="recording_red">#FFB2B7</color>
     <color name="recording_panel">#482538</color>
+    <color name="popup_field">#0C2134</color>
+    <color name="popup_icon_tile">#19364D</color>
+    <color name="popup_ripple">#3072C7F4</color>
 </resources>
