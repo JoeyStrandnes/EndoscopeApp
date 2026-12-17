@@ -47,7 +47,6 @@ public final class MainActivity extends Activity {
     private static final int WIFI_REQUEST_TIMEOUT_MS = 30_000;
     private static final String VERTICAL_MIRROR = "vertical_mirror";
     private static final String UPSCALE_PREVIEW = "upscale_preview";
-    private static final String CAMERA_BUTTON_VIDEO = "camera_button_video";
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Network> cameraNetworks = new LinkedHashSet<>();
@@ -61,7 +60,6 @@ public final class MainActivity extends Activity {
     private AlertDialog networkPicker;
     private boolean mirrorVertical;
     private boolean upscalePreview;
-    private boolean cameraButtonVideo;
     private boolean started;
     private boolean manualWifi;
     private boolean savedRequest;
@@ -114,7 +112,6 @@ public final class MainActivity extends Activity {
         viewerSettings = getPreferences(MODE_PRIVATE);
         mirrorVertical = viewerSettings.getBoolean(VERTICAL_MIRROR, false);
         upscalePreview = viewerSettings.getBoolean(UPSCALE_PREVIEW, false);
-        cameraButtonVideo = viewerSettings.getBoolean(CAMERA_BUTTON_VIDEO, false);
         applyMirroring();
         applyUpscaling();
         if (Build.VERSION.SDK_INT < 33) {
@@ -367,7 +364,6 @@ public final class MainActivity extends Activity {
         menu.inflate(R.menu.viewer_settings);
         menu.getMenu().findItem(R.id.mirror_vertical).setChecked(mirrorVertical);
         menu.getMenu().findItem(R.id.upscale_preview).setChecked(upscalePreview);
-        menu.getMenu().findItem(R.id.camera_button_video).setChecked(cameraButtonVideo);
         menu.getMenu().findItem(R.id.forget_device).setVisible(!savedCamera.ssid().isEmpty());
         menu.setOnMenuItemClickListener(item -> {
             int action = item.getItemId();
@@ -379,9 +375,6 @@ public final class MainActivity extends Activity {
                 upscalePreview = !upscalePreview;
                 viewerSettings.edit().putBoolean(UPSCALE_PREVIEW, upscalePreview).apply();
                 applyUpscaling();
-            } else if (action == R.id.camera_button_video) {
-                cameraButtonVideo = !cameraButtonVideo;
-                viewerSettings.edit().putBoolean(CAMERA_BUTTON_VIDEO, cameraButtonVideo).apply();
             } else if (action == R.id.reconnect) {
                 if (cameraNetwork != null) {
                     restart();
@@ -446,10 +439,9 @@ public final class MainActivity extends Activity {
     }
 
     private void onCameraButton(int key) {
-        if (key == Wf150Buttons.VIDEO || cameraButtonVideo) {
-            toggleVideo();
-        } else {
-            takePhoto();
+        switch (key) {
+            case Wf150Buttons.PHOTO -> takePhoto();
+            case Wf150Buttons.VIDEO -> toggleVideo();
         }
     }
 

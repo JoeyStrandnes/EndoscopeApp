@@ -321,26 +321,43 @@ final class Wf150Stream implements AutoCloseable {
             result[width - 1] = row[width - 1];
             for (int x = 1; x < width - 1; x++) {
                 int pixel = row[x];
-                int green = green(pixel);
-                int neighbors = green(row[x - 1]) + green(row[x + 1])
-                        + green(previous[x]) + green(next[x]);
-                int detail = ((green * 4 - neighbors) * 5) / 16;
-                int change = Math.max(-55, Math.min(55, detail));
-                result[x] = 0xff000000
-                        | clampColor((pixel >>> 16 & 255) + change) << 16
-                        | clampColor(green + change) << 8
-                        | clampColor((pixel & 255) + change);
+                int left = row[x - 1];
+                int right = row[x + 1];
+                int top = previous[x];
+                int bottom = next[x];
+                int green = channel(pixel, 8);
+                int a = channel(left, 8);
+                int b = channel(right, 8);
+                int c = channel(top, 8);
+                int d = channel(bottom, 8);
+                int low = Math.min(green, Math.min(Math.min(a, b), Math.min(c, d)));
+                int high = Math.max(green, Math.max(Math.max(a, b), Math.max(c, d)));
+                int gain = Math.max(0, Math.min(24, high - low - 8));
+                int detail = (green * 4 - a - b - c - d) * gain / 160;
+                int change = Math.max(-14, Math.min(14, detail));
+                result[x] = change == 0 ? pixel : 0xff000000
+                        | boundedChannel(pixel, left, right, top, bottom, 16, change) << 16
+                        | Math.max(low, Math.min(high, green + change)) << 8
+                        | boundedChannel(pixel, left, right, top, bottom, 0, change);
             }
             frame.setPixels(result, 0, width, 0, y, width, 1);
         }
     }
 
-    private static int green(int pixel) {
-        return pixel >>> 8 & 255;
+    private static int channel(int pixel, int shift) {
+        return pixel >>> shift & 255;
     }
 
-    private static int clampColor(int value) {
-        return Math.max(0, Math.min(255, value));
+    private static int boundedChannel(int pixel, int left, int right, int top, int bottom,
+                                      int shift, int change) {
+        int center = channel(pixel, shift);
+        int a = channel(left, shift);
+        int b = channel(right, shift);
+        int c = channel(top, shift);
+        int d = channel(bottom, shift);
+        int low = Math.min(center, Math.min(Math.min(a, b), Math.min(c, d)));
+        int high = Math.max(center, Math.max(Math.max(a, b), Math.max(c, d)));
+        return Math.max(low, Math.min(high, center + change));
     }
 
     private void checkFrameTimeout(long now) throws SocketTimeoutException {

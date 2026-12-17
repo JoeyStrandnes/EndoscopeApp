@@ -9,9 +9,9 @@ A lightweight Android viewer for the WF150 Wi-Fi endoscope. It provides live pre
 3. Power on the camera and open **WF150 Endoscope**. On Android 10 or later, tap the circular **+**, allow Android’s precise location permission for the Wi-Fi scan, and select your sensor’s network (for example, `Wifi Cam_733d5c`). For a WPA2-protected camera, enter its Wi-Fi password. Approve the connection prompt if Android shows one.
 4. On subsequent launches the app looks for the saved network. Rotate the phone to resize the live preview while keeping the camera connection. Use **Take photo** or **Record video** below the preview. The app saves JPEG photos and silent MP4 recordings to **DCIM/WF150**.
 
-**⋮ → Enhance preview** adds stronger edge sharpening, including at the camera’s native display size. The setting is off by default and affects the live view. Captures use the source frames and follow the vertical mirroring setting.
+**⋮ → Enhance preview** sharpens visible edges, including at the camera’s native display size. It uses a noise threshold and limits brightness changes at edges to reduce halos. The setting is off by default and affects the live view. Captures use the source frames and follow the vertical mirroring setting.
 
-The physical camera button takes a photo by default. A separate record event from the camera starts or stops recording. If your unit only sends the photo event, choose **⋮ → Camera button records video** to use that button for recording instead. Android 8 and 9 require storage permission for the first capture.
+Short-press the physical **Photo** button to take a photo. Long-press it to start recording, then long-press again to stop. Long-press recording depends on the camera firmware sending its video key event. Android 8 and 9 require storage permission for the first capture.
 
 On Android 8 and 9, or to connect manually on a newer phone, choose **⋮ → Wi-Fi settings** and join the camera network there. If Android asks whether to stay connected without internet, choose to stay connected. Return to the app for live preview.
 

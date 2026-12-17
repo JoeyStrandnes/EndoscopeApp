@@ -14,12 +14,10 @@ import android.util.AttributeSet;
 import android.view.View;
 
 public final class PreviewView extends View {
-    private static final float MAX_UPSCALE = 1.5f;
-
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final RectF bounds = new RectF();
     private Bitmap frame;
-    private UpscaleShader filter;
+    private EnhancementShader filter;
     private boolean upscale;
 
     public PreviewView(Context context, AttributeSet attributes) {
@@ -41,7 +39,7 @@ public final class PreviewView extends View {
     private void updateFilter() {
         if (Build.VERSION.SDK_INT >= 33 && upscale && frame != null) {
             if (filter == null) {
-                filter = new UpscaleShader();
+                filter = new EnhancementShader();
             }
             filter.setFrame(frame);
         } else {
@@ -65,7 +63,7 @@ public final class PreviewView extends View {
             int saved = canvas.save();
             canvas.translate(left, top);
             canvas.scale(scale, scale);
-            paint.setShader(filter.atScale(Math.max(1f, Math.min(scale, MAX_UPSCALE))));
+            paint.setShader(filter.shader);
             canvas.drawRect(0f, 0f, width, height, paint);
             paint.setShader(null);
             canvas.restoreToCount(saved);
@@ -76,24 +74,24 @@ public final class PreviewView extends View {
     }
 
     @TargetApi(33)
-    private static final class UpscaleShader {
-        // Sharpen local luminance while keeping color shifts and halos bounded.
+    private static final class EnhancementShader {
+        // Leave low-contrast texture alone and prevent overshoot at hard edges.
         private final RuntimeShader shader = new RuntimeShader("""
                 uniform shader video;
-                uniform float stretch;
-
                 half4 main(float2 pixel) {
-                    float2 texel = pixel - 0.5;
-                    float2 blend = clamp((fract(texel) - 0.5) * stretch + 0.5, 0.0, 1.0);
-                    float2 at = floor(texel) + 0.5 + blend;
-                    half4 center = video.eval(at);
-                    half3 neighbors = (video.eval(at + float2(1.25, 0.0)).rgb
-                        + video.eval(at - float2(1.25, 0.0)).rgb
-                        + video.eval(at + float2(0.0, 1.25)).rgb
-                        + video.eval(at - float2(0.0, 1.25)).rgb) * 0.25;
-                    half detail = dot(center.rgb - neighbors, half3(0.2126, 0.7152, 0.0722));
-                    half adjustment = clamp(detail * 1.25, -0.22, 0.22);
-                    return half4(clamp(center.rgb + adjustment, 0.0, 1.0), center.a);
+                    half4 center = video.eval(pixel);
+                    half3 left = video.eval(pixel - float2(1.0, 0.0)).rgb;
+                    half3 right = video.eval(pixel + float2(1.0, 0.0)).rgb;
+                    half3 top = video.eval(pixel - float2(0.0, 1.0)).rgb;
+                    half3 bottom = video.eval(pixel + float2(0.0, 1.0)).rgb;
+                    half3 low = min(center.rgb, min(min(left, right), min(top, bottom)));
+                    half3 high = max(center.rgb, max(max(left, right), max(top, bottom)));
+                    half3 luma = half3(0.2126, 0.7152, 0.0722);
+                    half contrast = dot(high - low, luma);
+                    half gain = 0.6 * smoothstep(0.031, 0.125, contrast);
+                    half detail = dot(center.rgb - (left + right + top + bottom) * 0.25, luma);
+                    half adjustment = clamp(detail * gain, -0.055, 0.055);
+                    return half4(clamp(center.rgb + adjustment, low, high), center.a);
                 }
                 """);
 
@@ -101,11 +99,6 @@ public final class PreviewView extends View {
             BitmapShader source = new BitmapShader(frame, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
             source.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
             shader.setInputShader("video", source);
-        }
-
-        Shader atScale(float scale) {
-            shader.setFloatUniform("stretch", scale);
-            return shader;
         }
     }
 }

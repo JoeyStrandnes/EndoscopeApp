@@ -42,6 +42,17 @@ public class Wf150ButtonsTest {
         assertEquals(0, keys.read(reply(1, 9), 19));
     }
 
+    @Test
+    public void holdingTheVideoEventDoesNotProduceASecondToggle() {
+        Wf150Buttons.KeyEvents keys = new Wf150Buttons.KeyEvents();
+        assertEquals(0, keys.read(reply(0, 100), 19));
+        assertEquals(Wf150Buttons.VIDEO, keys.read(reply(2, 101), 19));
+        assertEquals(0, keys.read(reply(2, 101), 19));
+        assertEquals(0, keys.read(reply(0, 102), 19));
+        assertEquals(Wf150Buttons.VIDEO, keys.read(reply(2, 103), 19));
+        assertEquals(Wf150Buttons.PHOTO, keys.read(reply(1, 104), 19));
+    }
+
     private static byte[] reply(int key, int event) {
         byte[] packet = new byte[19];
         System.arraycopy("RETCMD".getBytes(StandardCharsets.US_ASCII), 0, packet, 0, 6);
